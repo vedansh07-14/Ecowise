@@ -17,6 +17,7 @@ import ScreenContainer from '../../components/common/ScreenContainer';
 import AppHeader from '../../components/common/AppHeader';
 import CustomTextInput from '../../components/common/CustomTextInput';
 import AppButton from '../../components/common/AppButton';
+import ApplianceImagePicker from '../../components/common/ApplianceImagePicker';
 import { APPLIANCE_CATEGORIES, COMMON_BRANDS } from '../../constants/applianceCategories';
 import { useAppliances } from '../../context/ApplianceContext';
 
@@ -30,6 +31,7 @@ export default function AddApplianceScreen({ navigation }) {
   const [watts, setWatts] = useState('1400');
   const [waterLiters, setWaterLiters] = useState('');
   const [starRating, setStarRating] = useState(5);
+  const [imageUri, setImageUri] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -58,6 +60,7 @@ export default function AddApplianceScreen({ navigation }) {
         powerRating: Number(watts),
         waterConsumption: waterLiters ? Number(waterLiters) : null,
         starRating,
+        imageUri,
         icon: catObj.icon || 'cube-outline',
         mode: 'Eco-Saver',
         isActive: true,
@@ -86,6 +89,13 @@ export default function AddApplianceScreen({ navigation }) {
         subtitle="Universal multi-brand hardware setup"
         badgeText="NEW DEVICE"
         onBack={() => navigation.goBack()}
+      />
+
+      {/* Appliance Camera / Gallery Photo Picker */}
+      <ApplianceImagePicker
+        imageUri={imageUri}
+        onImageSelected={setImageUri}
+        onImageRemoved={() => setImageUri(null)}
       />
 
       {/* Main Details Form */}

@@ -17,6 +17,7 @@ import ScreenContainer from '../../components/common/ScreenContainer';
 import AppHeader from '../../components/common/AppHeader';
 import CustomTextInput from '../../components/common/CustomTextInput';
 import AppButton from '../../components/common/AppButton';
+import ApplianceImagePicker from '../../components/common/ApplianceImagePicker';
 import { useAppliances } from '../../context/ApplianceContext';
 
 export default function EditApplianceScreen({ route, navigation }) {
@@ -31,6 +32,7 @@ export default function EditApplianceScreen({ route, navigation }) {
   const [watts, setWatts] = useState(String(targetAppliance.watts || targetAppliance.powerRating || 1000));
   const [dailyHours, setDailyHours] = useState(String(targetAppliance.operatingHours || 4));
   const [starRating, setStarRating] = useState(targetAppliance.starRating || 5);
+  const [imageUri, setImageUri] = useState(targetAppliance.imageUri || null);
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -53,6 +55,7 @@ export default function EditApplianceScreen({ route, navigation }) {
         watts: Number(watts),
         operatingHours: Number(dailyHours || 4),
         starRating,
+        imageUri,
       });
 
       Alert.alert('Appliance Updated', `${name} specifications saved.`, [
@@ -91,6 +94,13 @@ export default function EditApplianceScreen({ route, navigation }) {
         subtitle={`${targetAppliance.brand || 'Brand'} • ${targetAppliance.category || 'Category'}`}
         badgeText="SETTINGS"
         onBack={() => navigation.goBack()}
+      />
+
+      {/* Appliance Image Picker */}
+      <ApplianceImagePicker
+        imageUri={imageUri}
+        onImageSelected={setImageUri}
+        onImageRemoved={() => setImageUri(null)}
       />
 
       <CustomTextInput
