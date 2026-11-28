@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 76" width="100%" height="auto">
+  <defs>
+    <linearGradient id="typingCardGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#041B11"/>
+      <stop offset="100%" stop-color="#062819"/>
+    </linearGradient>
+  </defs>
+  <rect width="840" height="76" rx="16" fill="url(#typingCardGrad)" stroke="#10B981" stroke-width="1.5" stroke-opacity="0.35"/>
+  <rect x="18" y="22" width="186" height="32" rx="8" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-width="1" stroke-opacity="0.45"/>
+  <circle cx="34" cy="38" r="4" fill="#34D399"/>
+  <text x="46" y="43" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#34D399" letter-spacing="0.8">
+    ECOWISE RUNTIME
+  </text>
+  <text x="225" y="44" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="16" font-weight="600" fill="#F0FDF4">
+    Track Smarter. Conserve Better. Live Greener.
+  </text>
+  <rect x="670" y="27" width="2.5" height="22" fill="#34D399"/>
+</svg>
