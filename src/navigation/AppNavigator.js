@@ -19,6 +19,7 @@ import WeatherInsightsScreen from '../screens/weather/WeatherInsightsScreen';
 import NotificationsScreen from '../screens/notifications/NotificationsScreen';
 import ReminderDetailsScreen from '../screens/notifications/ReminderDetailsScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
+import LogUsageScreen from '../screens/appliances/LogUsageScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -52,6 +53,7 @@ export default function AppNavigator({ initialRouteName = 'MainTabs' }) {
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         <Stack.Screen name="ReminderDetails" component={ReminderDetailsScreen} />
         <Stack.Screen name="Settings" component={SettingsScreen} />
+        <Stack.Screen name="LogUsage" component={LogUsageScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

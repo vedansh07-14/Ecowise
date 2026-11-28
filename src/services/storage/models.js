@@ -170,3 +170,110 @@ export function createReminderModel(raw) {
     cancelledAt: raw.cancelledAt || null,
   };
 }
+
+/**
+ * Validates a Daily Usage Event record before storage.
+ */
+export function validateDailyUsageEvent(data) {
+  const errors = [];
+  if (!data || typeof data !== 'object') {
+    return { valid: false, errors: ['Usage event data must be an object'] };
+  }
+
+  if (!data.applianceId || typeof data.applianceId !== 'string') {
+    errors.push('Appliance ID is required for a daily usage event.');
+  }
+
+  if (!data.date || !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) {
+    errors.push('Usage date is required in YYYY-MM-DD local format.');
+  }
+
+  const hours = Number(data.inputs?.operatingHours ?? data.operatingHours);
+  if (hours !== undefined && !isNaN(hours) && (hours < 0 || hours > 24)) {
+    errors.push('Operating hours must be between 0 and 24 hours per day.');
+  }
+
+  const cycles = Number(data.inputs?.cycles ?? data.cycles);
+  if (cycles !== undefined && !isNaN(cycles) && (cycles < 0 || cycles > 50)) {
+    errors.push('Cycles must be between 0 and 50.');
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Factory for creating a standardized Daily Usage Event model.
+ * Always explicitly marks measurementType as 'estimated'.
+ */
+export function createDailyUsageEventModel(raw = {}) {
+  const now = new Date().toISOString();
+  const id = raw.id || `usage_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const date = raw.date || raw.usageDate || now.substring(0, 10);
+
+  const rawInputs = raw.inputs || {};
+  const operatingHours = Number(rawInputs.operatingHours ?? raw.operatingHours ?? 0);
+  const cycles = Number(rawInputs.cycles ?? raw.cycles ?? 0);
+  const waterVolume = rawInputs.waterVolume !== undefined ? Number(rawInputs.waterVolume) : undefined;
+  const notes = (rawInputs.notes ?? raw.notes ?? '').trim();
+
+  const rawCalcs = raw.calculations || {};
+  const energyKWh = Number(rawCalcs.energyKWh ?? raw.energyKWh ?? 0);
+  const waterLitres = Number(rawCalcs.waterLitres ?? raw.waterLitres ?? 0);
+  const electricityCost = Number(rawCalcs.electricityCost ?? raw.electricityCost ?? 0);
+  const waterCost = Number(rawCalcs.waterCost ?? raw.waterCost ?? 0);
+  const combinedCost = Number((electricityCost + waterCost).toFixed(2));
+
+  return {
+    id,
+    date,
+    applianceId: raw.applianceId,
+    applianceName: (raw.applianceName || 'Appliance').trim(),
+    category: raw.category || 'air_conditioner',
+    inputs: {
+      operatingHours,
+      cycles,
+      ...(waterVolume !== undefined ? { waterVolume } : {}),
+      notes,
+    },
+    calculations: {
+      energyKWh,
+      waterLitres,
+      electricityCost,
+      waterCost,
+      combinedCost,
+    },
+    source: raw.source || 'user_input', // 'user_input' | 'recurring_pattern'
+    measurementType: 'estimated', // Academic honesty: estimates from engineering ratings
+    calculationVersion: 1,
+    createdAt: raw.createdAt || now,
+    updatedAt: now,
+  };
+}
+
+/**
+ * Factory for creating a standardized Daily Summary model.
+ */
+export function createDailySummaryModel(raw = {}) {
+  const now = new Date().toISOString();
+  return {
+    date: raw.date || now.substring(0, 10),
+    electricity: {
+      totalKWh: Number(raw.electricity?.totalKWh ?? 0),
+      totalCost: Number(raw.electricity?.totalCost ?? 0),
+      applianceBreakdown: Array.isArray(raw.electricity?.applianceBreakdown)
+        ? raw.electricity.applianceBreakdown
+        : [],
+    },
+    water: {
+      totalLitres: Number(raw.water?.totalLitres ?? 0),
+      totalCost: Number(raw.water?.totalCost ?? 0),
+      applianceBreakdown: Array.isArray(raw.water?.applianceBreakdown)
+        ? raw.water.applianceBreakdown
+        : [],
+    },
+    totalCombinedCost: Number(raw.totalCombinedCost ?? 0),
+    entryCount: Number(raw.entryCount ?? 0),
+    isEstimate: true,
+    updatedAt: raw.updatedAt || now,
+  };
+}

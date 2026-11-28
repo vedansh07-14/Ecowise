@@ -25,6 +25,9 @@ import ResourceChart from '../../components/common/ResourceChart';
 import { useAppliances } from '../../context/ApplianceContext';
 import { useSettings } from '../../context/SettingsContext';
 import auditStorage from '../../services/storage/auditStorage';
+import summaryEngine from '../../services/tracking/summaryEngine';
+import dailyTracking from '../../services/tracking/dailyTracking';
+import { parseLocalDate } from '../../utils/dateUtils';
 import {
   calculateFleetResourceTotals,
   calculateApplianceEnergy,
@@ -37,16 +40,29 @@ export default function AnalyticsScreen({ navigation }) {
   const [activeTab, setActiveTab] = useState('energy'); // 'energy' | 'water'
   const [period, setPeriod] = useState('Weekly'); // 'Daily' | 'Weekly' | 'Monthly'
   const [auditHistory, setAuditHistory] = useState([]);
+  const [historicalReport, setHistoricalReport] = useState(null);
 
-  // Load saved audit records from storage
+  // Load saved audit records & historical summaries from storage
   const loadAudits = useCallback(async () => {
     try {
       const history = await auditStorage.getAuditHistory();
       setAuditHistory(history);
+
+      // Seed baseline demo records if empty
+      await dailyTracking.seedHistoricalDemoDataIfEmpty(appliances, settings);
+
+      // Load period report
+      if (period === 'Monthly') {
+        const mReport = await summaryEngine.getMonthlyHistoricalReport();
+        setHistoricalReport(mReport);
+      } else {
+        const wReport = await summaryEngine.getWeeklyHistoricalReport();
+        setHistoricalReport(wReport);
+      }
     } catch (e) {
-      console.warn('Failed to load audit history:', e);
+      console.warn('Failed to load audit history or tracking summaries:', e);
     }
-  }, []);
+  }, [appliances, settings, period]);
 
   useEffect(() => {
     loadAudits();
@@ -81,7 +97,7 @@ export default function AnalyticsScreen({ navigation }) {
       share: Math.min(100, Math.max(1, share)),
       icon: app.icon || 'cube-outline',
       kwh: appEnergy.energyKwh,
-      cost: appEnergy.costRupees,
+      cost: appEnergy.cost,
     };
   });
 
@@ -99,7 +115,7 @@ export default function AnalyticsScreen({ navigation }) {
         share: Math.min(100, Math.max(1, share)),
         icon: app.icon || 'water-outline',
         liters: appWater.waterLiters,
-        cost: appWater.costRupees,
+        cost: appWater.cost,
       };
     });
 
@@ -115,10 +131,20 @@ export default function AnalyticsScreen({ navigation }) {
         { label: 'Eve (18-24h)', value: Number((dailyKwh * 0.25).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.30) },
       ];
     } else if (period === 'Weekly') {
+      if (historicalReport?.currentWeek?.dailyPoints?.length > 0) {
+        return historicalReport.currentWeek.dailyPoints.map((pt) => {
+          const d = parseLocalDate(pt.date);
+          const dayLabel = d.toLocaleDateString('en-US', { weekday: 'short' });
+          return {
+            label: dayLabel,
+            value: pt.kwh,
+            secondaryValue: pt.litres,
+          };
+        });
+      }
       const dayKwh = Number((fleetTotals.totalKwh / 7).toFixed(1));
       const dayWater = Math.round(fleetTotals.totalWaterLiters / 7);
       const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-      // Modulate slightly for natural variation
       const factors = [0.9, 1.0, 0.95, 1.1, 1.05, 1.25, 1.15];
       return days.map((day, i) => ({
         label: day,
@@ -144,8 +170,10 @@ export default function AnalyticsScreen({ navigation }) {
     <ScreenContainer>
       <AppHeader
         title="Resource Analytics"
-        subtitle="Energy & Water Conservation Audits"
-        badgeText="TELEMETRY"
+        subtitle="Historical Tracking & Consumption Audits"
+        badgeText="TRACKED LOGS"
+        rightIcon="calendar-outline"
+        onRightPress={() => navigation.navigate('LogUsage')}
       />
 
       {/* Resource Tab Switcher (Energy vs Water) */}
@@ -220,6 +248,56 @@ export default function AnalyticsScreen({ navigation }) {
           );
         })}
       </View>
+
+      {/* Historical Tracking Comparison Banner */}
+      {historicalReport?.comparison ? (
+        <View style={styles.comparisonBanner}>
+          <View style={styles.comparisonHeader}>
+            <Ionicons
+              name={
+                historicalReport.comparison.trend === 'conserved'
+                  ? 'trending-down'
+                  : historicalReport.comparison.trend === 'increased'
+                  ? 'trending-up'
+                  : 'remove-outline'
+              }
+              size={18}
+              color={
+                historicalReport.comparison.trend === 'conserved'
+                  ? COLORS.primaryGreen
+                  : historicalReport.comparison.trend === 'increased'
+                  ? COLORS.solarAmberVibrant
+                  : COLORS.forestDeep
+              }
+            />
+            <Text style={styles.comparisonTitle}>
+              {period} Historical Comparison
+            </Text>
+            <View
+              style={[
+                styles.trendPill,
+                historicalReport.comparison.trend === 'conserved' && styles.trendPillConserved,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.trendPillText,
+                  historicalReport.comparison.trend === 'conserved' && styles.trendPillTextConserved,
+                ]}
+              >
+                {historicalReport.comparison.trend === 'conserved'
+                  ? 'CONSERVED'
+                  : historicalReport.comparison.trend === 'increased'
+                  ? 'INCREASED'
+                  : 'STEADY'}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.comparisonSummary}>
+            {historicalReport.comparison.summaryText}
+          </Text>
+        </View>
+      ) : null}
 
       {/* Main Consumption Tracker Card */}
       {activeTab === 'energy' ? (
@@ -588,5 +666,48 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.8,
+  },
+  comparisonBanner: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: SPACING.md,
+  },
+  comparisonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  comparisonTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.forestDeep,
+    marginLeft: 6,
+    flex: 1,
+  },
+  trendPill: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  trendPillConserved: {
+    backgroundColor: '#DCFCE7',
+  },
+  trendPillText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  trendPillTextConserved: {
+    color: '#15803D',
+  },
+  comparisonSummary: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    fontWeight: '500',
+    marginTop: 2,
   },
 });

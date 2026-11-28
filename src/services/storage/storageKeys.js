@@ -8,6 +8,9 @@ export const STORAGE_KEYS = {
   AUDITS: `@ecowise_${STORAGE_VERSION}:audit_history`,
   REMINDERS: `@ecowise_${STORAGE_VERSION}:reminders`,
   WEATHER_CACHE: `@ecowise_${STORAGE_VERSION}:weather_cache`,
+  DAILY_USAGE_EVENTS: `@ecowise_${STORAGE_VERSION}:daily_usage_events`,
+  DAILY_SUMMARIES: `@ecowise_${STORAGE_VERSION}:daily_summaries`,
+  TARIFF_HISTORY: `@ecowise_${STORAGE_VERSION}:tariff_history`,
 };
 
 export const DEFAULT_SETTINGS = {

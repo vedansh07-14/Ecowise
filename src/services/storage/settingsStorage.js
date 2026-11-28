@@ -15,6 +15,10 @@ class SettingsStorage {
     return updated;
   }
 
+  async updateSettings(updates) {
+    return await this.saveSettings(updates);
+  }
+
   async isOnboardingCompleted() {
     const completed = await storageService.getItem(STORAGE_KEYS.ONBOARDING, false);
     return Boolean(completed);

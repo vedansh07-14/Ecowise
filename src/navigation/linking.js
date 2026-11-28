@@ -21,6 +21,7 @@ const linking = {
       WeatherInsights: 'weather',
       Notifications: 'notifications',
       ReminderDetails: 'reminder/:reminderId',
+      LogUsage: 'log-usage',
     },
   },
 };

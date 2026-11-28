@@ -267,9 +267,18 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
       {/* Action Buttons */}
       <View style={styles.actionsBlock}>
         <AppButton
+          title="Log Daily Resource Usage"
+          icon="calendar-outline"
+          variant="primary"
+          size="md"
+          onPress={() =>
+            navigation.navigate('LogUsage', { applianceId: targetAppliance.id })
+          }
+        />
+        <AppButton
           title="Run Smart Resource Audit"
           icon="sparkles"
-          variant="primary"
+          variant="secondary"
           size="md"
           onPress={() =>
             navigation.navigate('ResourceAudit', { applianceId: targetAppliance.id })
