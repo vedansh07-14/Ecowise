@@ -39,3 +39,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# IDE and assistant configs
+.claude/
+.gemini/
+.vscode/
+.idea/
