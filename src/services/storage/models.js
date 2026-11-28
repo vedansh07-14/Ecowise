@@ -115,13 +115,20 @@ export function createAuditModel(raw) {
     id: raw.id || `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     applianceId: raw.applianceId || null,
     status: raw.status || 'completed',
-    energyConsumption: Number(raw.energyConsumption ?? 0),
-    waterConsumption: Number(raw.waterConsumption ?? 0),
-    estimatedCost: Number(raw.estimatedCost ?? 0),
+    energyConsumption: Number(raw.energyConsumption ?? raw.energyMonthlyKwh ?? 0),
+    waterConsumption: Number(raw.waterConsumption ?? raw.waterMonthlyLiters ?? 0),
+    estimatedCost: Number(raw.estimatedCost ?? raw.totalCostMonthly ?? 0),
     recommendations: Array.isArray(raw.recommendations) ? raw.recommendations : [],
     score: Number(raw.score ?? 85),
     grade: raw.grade || 'A',
     createdAt: raw.createdAt || now,
+    // Preserve rich metrics if present
+    energyDailyKwh: raw.energyDailyKwh !== undefined ? Number(raw.energyDailyKwh) : undefined,
+    energyMonthlyKwh: raw.energyMonthlyKwh !== undefined ? Number(raw.energyMonthlyKwh) : undefined,
+    waterDailyLiters: raw.waterDailyLiters !== undefined ? Number(raw.waterDailyLiters) : undefined,
+    waterMonthlyLiters: raw.waterMonthlyLiters !== undefined ? Number(raw.waterMonthlyLiters) : undefined,
+    potentialSavings: raw.potentialSavings || undefined,
+    weatherContext: raw.weatherContext || undefined,
   };
 }
 

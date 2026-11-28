@@ -28,7 +28,7 @@ import weatherService from '../../services/api/weatherService';
 import { useSettings } from '../../context/SettingsContext';
 
 export default function WeatherInsightsScreen({ navigation }) {
-  const { settings } = useSettings();
+  const { settings, updateSettings } = useSettings();
 
   // Search and selected city state
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,6 +42,19 @@ export default function WeatherInsightsScreen({ navigation }) {
   const [weather, setWeather] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  // Sync with settings preferredCity if changed externally
+  useEffect(() => {
+    if (settings?.preferredCity && settings.preferredCity !== selectedCity.name) {
+      const matched = CITIES.find((c) => c.name.toLowerCase() === settings.preferredCity.toLowerCase()) || {
+        name: settings.preferredCity,
+        lat: selectedCity.lat,
+        lon: selectedCity.lon,
+        state: 'Custom',
+      };
+      setSelectedCity(matched);
+    }
+  }, [settings?.preferredCity]);
 
   // Fetch live weather data
   const loadWeather = useCallback(async (city) => {
@@ -78,6 +91,9 @@ export default function WeatherInsightsScreen({ navigation }) {
       if (results && results.length > 0) {
         setCityList(results);
         setSelectedCity(results[0]);
+        if (updateSettings) {
+          updateSettings({ preferredCity: results[0].name });
+        }
       }
     } catch (e) {
       console.warn('Geocoding search failed:', e);
@@ -88,6 +104,9 @@ export default function WeatherInsightsScreen({ navigation }) {
 
   const handleSelectCity = (city) => {
     setSelectedCity(city);
+    if (updateSettings && city?.name) {
+      updateSettings({ preferredCity: city.name });
+    }
   };
 
   const weatherRecommendations = weather

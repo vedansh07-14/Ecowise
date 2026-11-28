@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -18,24 +18,73 @@ import ScreenContainer from '../../components/common/ScreenContainer';
 import AppHeader from '../../components/common/AppHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import AppButton from '../../components/common/AppButton';
+import { useAppliances } from '../../context/ApplianceContext';
+import { generateAuditRecommendations } from '../../services/audit/recommendationRules';
+import auditStorage from '../../services/storage/auditStorage';
 import { MOCK_RECOMMENDATIONS } from '../../data/mockData';
 
 const CATEGORIES = ['All', 'High Impact', 'Water Conservation', 'Weather Adaptive', 'Thermal Load'];
 
 export default function RecommendationsScreen({ navigation }) {
-  const [recommendations, setRecommendations] = useState(MOCK_RECOMMENDATIONS);
+  const { appliances } = useAppliances();
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [cachedWeather, setCachedWeather] = useState(null);
+  const [appliedPolicies, setAppliedPolicies] = useState({});
+
+  useEffect(() => {
+    async function loadWeather() {
+      const weather = await auditStorage.getCachedWeather();
+      setCachedWeather(weather);
+    }
+    loadWeather();
+  }, []);
+
+  // Generate dynamic recommendations targeted directly at connected appliances
+  const dynamicRecommendations = useMemo(() => {
+    const list = [];
+
+    appliances.forEach((app) => {
+      const appRecs = generateAuditRecommendations(app, cachedWeather);
+      appRecs.forEach((rec, idx) => {
+        list.push({
+          id: `rec_${app.id}_${idx}`,
+          applianceId: app.id,
+          applianceName: app.name,
+          applianceBrand: app.brand,
+          category: rec.category === 'air_conditioner'
+            ? 'High Impact'
+            : rec.category === 'desert_cooler' || rec.category === 'water_purifier'
+            ? 'Water Conservation'
+            : 'Thermal Load',
+          title: rec.title,
+          description: rec.advice,
+          savings: rec.savings || 'Up to 24% resource savings',
+          priority: rec.priority || 'high',
+        });
+      });
+    });
+
+    // If fleet is empty or small, supplement with standard conservation guidelines
+    if (list.length === 0) {
+      return MOCK_RECOMMENDATIONS;
+    }
+
+    return list;
+  }, [appliances, cachedWeather]);
 
   const handleApply = (id, title) => {
-    setRecommendations((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, applied: !item.applied } : item
-      )
+    setAppliedPolicies((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+    const isNowApplied = !appliedPolicies[id];
+    Alert.alert(
+      isNowApplied ? 'Policy Activated' : 'Policy Reverted',
+      `"${title}" is ${isNowApplied ? 'now active across your smart home.' : 'reverted.'}`
     );
-    Alert.alert('Setting Updated', `Recommendation applied: "${title}"`);
   };
 
-  const filtered = recommendations.filter((item) => {
+  const filtered = dynamicRecommendations.filter((item) => {
     if (selectedCategory === 'All') return true;
     return item.category === selectedCategory;
   });
@@ -78,37 +127,79 @@ export default function RecommendationsScreen({ navigation }) {
 
       {/* Recommendations Cards */}
       <View style={styles.list}>
-        {filtered.map((item) => (
-          <View key={item.id} style={[styles.recCard, SHADOWS.card]}>
-            <View style={styles.cardTopRow}>
-              <StatusBadge label={item.category} variant="success" size="sm" />
-              {item.applied && (
-                <View style={styles.appliedBadge}>
-                  <Ionicons name="checkmark-circle" size={13} color={COLORS.emerald} />
-                  <Text style={styles.appliedText}>Active Policy</Text>
+        {filtered.map((item) => {
+          const isApplied = Boolean(appliedPolicies[item.id]);
+
+          return (
+            <View key={item.id} style={[styles.recCard, SHADOWS.card]}>
+              <View style={styles.cardTopRow}>
+                <View style={styles.badgeGroup}>
+                  <StatusBadge label={item.category} variant="success" size="sm" />
+                  {item.applianceName && (
+                    <StatusBadge
+                      label={item.applianceName.split(' ')[0]}
+                      variant="info"
+                      size="sm"
+                    />
+                  )}
+                </View>
+
+                {isApplied && (
+                  <View style={styles.appliedBadge}>
+                    <Ionicons name="checkmark-circle" size={13} color={COLORS.emerald} />
+                    <Text style={styles.appliedText}>Active Policy</Text>
+                  </View>
+                )}
+              </View>
+
+              <Text style={styles.title}>{item.title}</Text>
+              <Text style={styles.description}>{item.description}</Text>
+
+              {/* Linked Appliance Attribution */}
+              {item.applianceName && (
+                <View style={styles.applianceContextRow}>
+                  <Ionicons name="link-outline" size={13} color={COLORS.forestMid} />
+                  <Text style={styles.applianceContextText}>
+                    Applies to: {item.applianceName} ({item.applianceBrand})
+                  </Text>
                 </View>
               )}
-            </View>
 
-            <Text style={styles.title}>{item.title}</Text>
-            <Text style={styles.description}>{item.description}</Text>
+              <View style={styles.savingsBox}>
+                <Ionicons name="sparkles" size={14} color={COLORS.emerald} />
+                <Text style={styles.savingsText}>{item.savings}</Text>
+              </View>
 
-            <View style={styles.savingsBox}>
-              <Ionicons name="sparkles" size={14} color={COLORS.emerald} />
-              <Text style={styles.savingsText}>{item.savings}</Text>
-            </View>
+              <View style={styles.actionRow}>
+                <View style={styles.btnWrapper}>
+                  <AppButton
+                    title={isApplied ? 'Revert Setting' : 'Apply Policy'}
+                    icon={isApplied ? 'refresh-outline' : 'checkmark-outline'}
+                    variant={isApplied ? 'outline' : 'primary'}
+                    size="sm"
+                    onPress={() => handleApply(item.id, item.title)}
+                  />
+                </View>
 
-            <View style={styles.actionRow}>
-              <AppButton
-                title={item.applied ? 'Revert Setting' : item.actionText}
-                icon={item.applied ? 'refresh-outline' : 'checkmark-outline'}
-                variant={item.applied ? 'outline' : 'primary'}
-                size="sm"
-                onPress={() => handleApply(item.id, item.title)}
-              />
+                {item.applianceId && (
+                  <View style={styles.btnWrapper}>
+                    <AppButton
+                      title="Inspect Appliance"
+                      icon="speedometer-outline"
+                      variant="ghost"
+                      size="sm"
+                      onPress={() =>
+                        navigation.navigate('ApplianceDetails', {
+                          applianceId: item.applianceId,
+                        })
+                      }
+                    />
+                  </View>
+                )}
+              </View>
             </View>
-          </View>
-        ))}
+          );
+        })}
       </View>
     </ScreenContainer>
   );
@@ -158,6 +249,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
+  badgeGroup: {
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
+  },
   appliedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -182,7 +278,18 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.sizes.sm,
     color: COLORS.textTertiary,
     lineHeight: 20,
-    marginBottom: 10,
+    marginBottom: 8,
+  },
+  applianceContextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  applianceContextText: {
+    fontSize: 11,
+    fontWeight: TYPOGRAPHY.weights.medium,
+    color: COLORS.forestMid,
   },
   savingsBox: {
     flexDirection: 'row',
@@ -200,6 +307,11 @@ const styles = StyleSheet.create({
     color: COLORS.forestMid,
   },
   actionRow: {
-    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  btnWrapper: {
+    flexShrink: 1,
   },
 });

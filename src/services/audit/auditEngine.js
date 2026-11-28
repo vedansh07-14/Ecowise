@@ -240,8 +240,11 @@ export async function executeResourceAudit(
   }
 }
 
+export const runAudit = executeResourceAudit;
+
 export default {
   AUDIT_LIFECYCLE,
   validateAuditInput,
   executeResourceAudit,
+  runAudit: executeResourceAudit,
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -19,15 +19,42 @@ import SectionHeader from '../../components/common/SectionHeader';
 import ConsumptionCard from '../../components/common/ConsumptionCard';
 import StatCard from '../../components/common/StatCard';
 import ProgressIndicator from '../../components/common/ProgressIndicator';
+import StatusBadge from '../../components/common/StatusBadge';
+import AppButton from '../../components/common/AppButton';
+import ResourceChart from '../../components/common/ResourceChart';
 import { useAppliances } from '../../context/ApplianceContext';
 import { useSettings } from '../../context/SettingsContext';
-import { calculateFleetResourceTotals, calculateApplianceEnergy } from '../../utils/calculations';
+import auditStorage from '../../services/storage/auditStorage';
+import {
+  calculateFleetResourceTotals,
+  calculateApplianceEnergy,
+  calculateApplianceWater,
+} from '../../utils/calculations';
 
 export default function AnalyticsScreen({ navigation }) {
   const { appliances } = useAppliances();
   const { settings } = useSettings();
   const [activeTab, setActiveTab] = useState('energy'); // 'energy' | 'water'
   const [period, setPeriod] = useState('Weekly'); // 'Daily' | 'Weekly' | 'Monthly'
+  const [auditHistory, setAuditHistory] = useState([]);
+
+  // Load saved audit records from storage
+  const loadAudits = useCallback(async () => {
+    try {
+      const history = await auditStorage.getAuditHistory();
+      setAuditHistory(history);
+    } catch (e) {
+      console.warn('Failed to load audit history:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAudits();
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadAudits();
+    });
+    return unsubscribe;
+  }, [navigation, loadAudits]);
 
   const normPeriod = period === 'Daily' ? 'day' : period === 'Weekly' ? 'week' : 'month';
   const fleetTotals = calculateFleetResourceTotals(appliances, settings, normPeriod);
@@ -40,8 +67,9 @@ export default function AnalyticsScreen({ navigation }) {
   // Dynamic appliance contribution breakdown
   const activeAppliances = appliances.filter((a) => a.isActive);
   const totalKwh = fleetTotals.totalKwh || 1; // Guard against division by 0
+  const totalWater = fleetTotals.totalWaterLiters || 1;
 
-  const breakdownList = activeAppliances.map((app) => {
+  const energyBreakdown = activeAppliances.map((app) => {
     const appEnergy = calculateApplianceEnergy(app, {
       period: normPeriod,
       tariff: settings.electricityTariff,
@@ -53,8 +81,64 @@ export default function AnalyticsScreen({ navigation }) {
       share: Math.min(100, Math.max(1, share)),
       icon: app.icon || 'cube-outline',
       kwh: appEnergy.energyKwh,
+      cost: appEnergy.costRupees,
     };
   });
+
+  const waterBreakdown = appliances
+    .filter((a) => (a.waterConsumption || a.waterLiters || 0) > 0)
+    .map((app) => {
+      const appWater = calculateApplianceWater(app, {
+        period: normPeriod,
+        tariff: settings.waterTariff,
+      });
+      const share = Math.round((appWater.waterLiters / totalWater) * 100);
+      return {
+        id: app.id,
+        name: app.name,
+        share: Math.min(100, Math.max(1, share)),
+        icon: app.icon || 'water-outline',
+        liters: appWater.waterLiters,
+        cost: appWater.costRupees,
+      };
+    });
+
+  // Dynamic Chart Dataset Generator based on active period & resource tab
+  const getChartData = () => {
+    if (period === 'Daily') {
+      const dailyKwh = fleetTotals.totalKwh;
+      const dailyWater = fleetTotals.totalWaterLiters;
+      return [
+        { label: 'Night (0-6h)', value: Number((dailyKwh * 0.15).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.05) },
+        { label: 'Morn (6-12h)', value: Number((dailyKwh * 0.35).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.45) },
+        { label: 'Aft (12-18h)', value: Number((dailyKwh * 0.25).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.20) },
+        { label: 'Eve (18-24h)', value: Number((dailyKwh * 0.25).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.30) },
+      ];
+    } else if (period === 'Weekly') {
+      const dayKwh = Number((fleetTotals.totalKwh / 7).toFixed(1));
+      const dayWater = Math.round(fleetTotals.totalWaterLiters / 7);
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      // Modulate slightly for natural variation
+      const factors = [0.9, 1.0, 0.95, 1.1, 1.05, 1.25, 1.15];
+      return days.map((day, i) => ({
+        label: day,
+        value: Number((dayKwh * factors[i]).toFixed(1)),
+        secondaryValue: Math.round(dayWater * factors[i]),
+      }));
+    } else {
+      // Monthly (4 Weeks)
+      const weekKwh = Number((fleetTotals.totalKwh / 4).toFixed(1));
+      const weekWater = Math.round(fleetTotals.totalWaterLiters / 4);
+      return [
+        { label: 'Week 1', value: Number((weekKwh * 0.95).toFixed(1)), secondaryValue: Math.round(weekWater * 0.9) },
+        { label: 'Week 2', value: Number((weekKwh * 1.05).toFixed(1)), secondaryValue: Math.round(weekWater * 1.1) },
+        { label: 'Week 3', value: Number((weekKwh * 0.98).toFixed(1)), secondaryValue: Math.round(weekWater * 0.95) },
+        { label: 'Week 4', value: Number((weekKwh * 1.02).toFixed(1)), secondaryValue: Math.round(weekWater * 1.05) },
+      ];
+    }
+  };
+
+  const chartData = getChartData();
 
   return (
     <ScreenContainer>
@@ -141,21 +225,21 @@ export default function AnalyticsScreen({ navigation }) {
       {activeTab === 'energy' ? (
         <ConsumptionCard
           type="energy"
-          title={`${period} Electricity Usage`}
+          title={`${period} Electricity`}
           currentValue={fleetTotals.totalKwh.toString()}
           unit="kWh"
           targetValue={targetKwh.toString()}
           costEstimate={`Est. ₹${fleetTotals.totalElectricityCost}`}
-          savingsEstimate={`₹${estimatedSavingsRupees} potential saving`}
+          savingsEstimate={`Est. ₹${estimatedSavingsRupees} potential`}
           period={period}
           percentage={Math.min(100, Math.round((fleetTotals.totalKwh / (targetKwh || 1)) * 100))}
         />
       ) : (
         <ConsumptionCard
           type="water"
-          title={`${period} Water Consumption`}
+          title={`${period} Water Usage`}
           currentValue={fleetTotals.totalWaterLiters.toString()}
-          unit="Liters"
+          unit="L"
           targetValue={targetWater.toString()}
           costEstimate={`Est. ₹${fleetTotals.totalWaterCost}`}
           savingsEstimate="Reject-water recovery potential"
@@ -163,6 +247,16 @@ export default function AnalyticsScreen({ navigation }) {
           percentage={Math.min(100, Math.round((fleetTotals.totalWaterLiters / (targetWater || 1)) * 100))}
         />
       )}
+
+      {/* Resource SVG Chart Visualization */}
+      <ResourceChart
+        title={`${period} ${activeTab === 'energy' ? 'Electricity' : 'Water'} Trend`}
+        subtitle={`${fleetTotals.totalKwh} kWh • ₹${fleetTotals.totalCombinedCost} combined cost`}
+        data={chartData}
+        unit={activeTab === 'energy' ? 'kWh' : 'L'}
+        primaryColor={activeTab === 'energy' ? COLORS.solarAmber : COLORS.waterBlue}
+        primaryLegend={activeTab === 'energy' ? 'Electricity' : 'Water'}
+      />
 
       {/* Key Metric Stat Cards */}
       <View style={styles.statsRow}>
@@ -192,28 +286,105 @@ export default function AnalyticsScreen({ navigation }) {
         </View>
       </View>
 
-      {/* Appliance Breakdown Section */}
+      {/* Appliance Comparison Breakdown Section */}
       <SectionHeader
-        title="Fleet Contribution Breakdown"
+        title={activeTab === 'energy' ? 'Energy Contribution Breakdown' : 'Water Contribution Breakdown'}
         subtitle="Appliance percentage share of total consumption"
       />
       <View style={[styles.breakdownCard, SHADOWS.card]}>
-        {breakdownList.length > 0 ? (
-          breakdownList.slice(0, 5).map((item, index) => (
+        {(activeTab === 'energy' ? energyBreakdown : waterBreakdown).length > 0 ? (
+          (activeTab === 'energy' ? energyBreakdown : waterBreakdown).map((item, index, arr) => (
             <View key={item.id} style={styles.breakdownItem}>
               <View style={styles.breakdownHeader}>
                 <View style={styles.breakdownNameRow}>
                   <Ionicons name={item.icon} size={15} color={COLORS.forestPrimary} />
                   <Text style={styles.breakdownNameText}>{item.name}</Text>
                 </View>
-                <Text style={styles.breakdownPercentText}>{item.share}% ({item.kwh} kWh)</Text>
+                <Text style={styles.breakdownPercentText}>
+                  {item.share}% ({item.kwh !== undefined ? `${item.kwh} kWh` : `${item.liters} L`})
+                </Text>
               </View>
-              <ProgressIndicator progress={item.share / 100} color={COLORS.emeraldVibrant} height={6} />
-              {index < breakdownList.length - 1 && <View style={styles.itemDivider} />}
+              <ProgressIndicator
+                progress={item.share / 100}
+                color={activeTab === 'energy' ? COLORS.solarAmber : COLORS.waterBlue}
+                height={6}
+              />
+              {index < arr.length - 1 && <View style={styles.itemDivider} />}
             </View>
           ))
         ) : (
-          <Text style={styles.emptyBreakdownText}>No active appliances consuming energy.</Text>
+          <Text style={styles.emptyBreakdownText}>
+            {activeTab === 'energy'
+              ? 'No active appliances consuming electricity.'
+              : 'No water-consuming appliances configured (e.g. Washing Machine, Cooler, Purifier).'}
+          </Text>
+        )}
+      </View>
+
+      {/* Historical Audit Results Section */}
+      <SectionHeader
+        title="Historical Audit Reports"
+        subtitle="Saved smart resource analysis records"
+        actionLabel={auditHistory.length > 0 ? "New Audit" : undefined}
+        onActionPress={() => navigation.navigate('ResourceAudit')}
+      />
+
+      <View style={styles.auditHistoryList}>
+        {auditHistory.length > 0 ? (
+          auditHistory.map((item) => {
+            const app = appliances.find((a) => a.id === item.applianceId);
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => navigation.navigate('AuditResults', { auditRecord: item })}
+                style={({ pressed }) => [
+                  styles.auditCard,
+                  SHADOWS.card,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.auditScoreBadge}>
+                  <Text style={styles.auditScoreVal}>{item.score}</Text>
+                  <Text style={styles.auditGradeLbl}>Grade {item.grade}</Text>
+                </View>
+
+                <View style={styles.auditInfoCol}>
+                  <View style={styles.auditHeaderRow}>
+                    <Text style={styles.auditAppTitle}>
+                      {app ? app.name : 'Fleet Assessment'}
+                    </Text>
+                    <StatusBadge label={item.status.toUpperCase()} variant="success" size="sm" />
+                  </View>
+
+                  <Text style={styles.auditDetailText}>
+                    {item.energyConsumption} kWh • {item.waterConsumption} L • Est. ₹{item.estimatedCost}
+                  </Text>
+                  <Text style={styles.auditDateText}>
+                    Audited on {new Date(item.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </Text>
+                </View>
+
+                <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+              </Pressable>
+            );
+          })
+        ) : (
+          <View style={styles.emptyAuditCard}>
+            <Ionicons name="analytics" size={32} color={COLORS.forestMid} />
+            <Text style={styles.emptyAuditTitle}>No Audit Records Found</Text>
+            <Text style={styles.emptyAuditSub}>
+              Conduct your first appliance resource audit to track efficiency benchmarks over time.
+            </Text>
+            <View style={styles.auditActionWrap}>
+              <AppButton
+                title="Run Resource Audit"
+                icon="analytics-outline"
+                size="sm"
+                variant="outline"
+                onPress={() => navigation.navigate('ResourceAudit')}
+              />
+            </View>
+          </View>
         )}
       </View>
     </ScreenContainer>
@@ -292,7 +463,7 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
-    marginBottom: SPACING.xxl,
+    marginBottom: SPACING.lg,
   },
   breakdownItem: {
     marginBottom: 8,
@@ -323,5 +494,99 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.canvas,
     marginTop: 10,
     marginBottom: 2,
+  },
+  emptyBreakdownText: {
+    fontSize: TYPOGRAPHY.sizes.xs,
+    color: COLORS.textMuted,
+    textAlign: 'center',
+    paddingVertical: SPACING.sm,
+  },
+  auditHistoryList: {
+    gap: 10,
+    marginBottom: SPACING.xxl,
+  },
+  auditCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    gap: 12,
+  },
+  auditScoreBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.emeraldLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.2)',
+  },
+  auditScoreVal: {
+    fontSize: TYPOGRAPHY.sizes.md,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.forestMid,
+  },
+  auditGradeLbl: {
+    fontSize: 9,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.emerald,
+    marginTop: 1,
+  },
+  auditInfoCol: {
+    flex: 1,
+  },
+  auditHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 3,
+  },
+  auditAppTitle: {
+    fontSize: TYPOGRAPHY.sizes.xs + 1,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.textPrimary,
+  },
+  auditDetailText: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    marginBottom: 2,
+  },
+  auditDateText: {
+    fontSize: 10,
+    color: COLORS.textMuted,
+  },
+  emptyAuditCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.xl,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderStyle: 'dashed',
+  },
+  emptyAuditTitle: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.textPrimary,
+    marginTop: 8,
+  },
+  emptyAuditSub: {
+    fontSize: TYPOGRAPHY.sizes.xs,
+    color: COLORS.textTertiary,
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 12,
+    maxWidth: 260,
+  },
+  auditActionWrap: {
+    width: '100%',
+    maxWidth: 200,
+  },
+  pressed: {
+    opacity: 0.8,
   },
 });

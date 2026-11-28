@@ -267,6 +267,24 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
       {/* Action Buttons */}
       <View style={styles.actionsBlock}>
         <AppButton
+          title="Run Smart Resource Audit"
+          icon="sparkles"
+          variant="primary"
+          size="md"
+          onPress={() =>
+            navigation.navigate('ResourceAudit', { applianceId: targetAppliance.id })
+          }
+        />
+        <AppButton
+          title="Schedule Maintenance Reminder"
+          icon="alarm-outline"
+          variant="outline"
+          size="md"
+          onPress={() =>
+            navigation.navigate('Notifications')
+          }
+        />
+        <AppButton
           title="Edit Appliance Profile"
           icon="create-outline"
           variant="secondary"
@@ -468,6 +486,7 @@ const styles = StyleSheet.create({
     fontWeight: TYPOGRAPHY.weights.medium,
   },
   actionsBlock: {
+    gap: 10,
     marginBottom: SPACING.xxl,
   },
 });

@@ -217,3 +217,30 @@ export function calculateFleetResourceTotals(appliances = [], settings = {}, per
     activeAppliancesCount: activeCount,
   };
 }
+
+/**
+ * Aggregates estimated fleet-wide savings potential.
+ */
+export function calculateFleetSavings(appliances = [], settings = {}) {
+  const monthlyTotals = calculateFleetResourceTotals(appliances, settings, 'month');
+  const setpointSavings = calculateACSetpointSavings({
+    tariff: settings.electricityTariff,
+    period: 'month',
+  });
+  const coldWash = calculateColdWashSavings({
+    tariff: settings.electricityTariff,
+  });
+  const standby = calculateStandbySavings(monthlyTotals.totalElectricityCost);
+
+  const totalPotentialSavingsRupees = Math.round(
+    setpointSavings.savedCost + coldWash.savedRupees + standby.estimatedVampireDrainCost
+  );
+
+  return {
+    monthlyExpenditure: monthlyTotals.totalCombinedCost,
+    totalPotentialSavingsRupees: totalPotentialSavingsRupees || Math.round(monthlyTotals.totalElectricityCost * 0.18),
+    setpointSavings,
+    coldWash,
+    standby,
+  };
+}

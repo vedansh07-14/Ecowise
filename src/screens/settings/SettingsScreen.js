@@ -28,12 +28,14 @@ export default function SettingsScreen({ navigation }) {
   const [electricityTariff, setElectricityTariff] = useState(String(settings?.electricityTariff ?? '8.50'));
   const [waterTariff, setWaterTariff] = useState(String(settings?.waterTariff ?? '25.00'));
   const [occupants, setOccupants] = useState(String(settings?.occupants ?? '3'));
+  const [preferredCity, setPreferredCity] = useState(settings?.preferredCity || 'Delhi');
 
   useEffect(() => {
     if (settings) {
       setElectricityTariff(String(settings.electricityTariff ?? '8.50'));
       setWaterTariff(String(settings.waterTariff ?? '25.00'));
       setOccupants(String(settings.occupants ?? '3'));
+      setPreferredCity(settings.preferredCity || 'Delhi');
     }
   }, [settings]);
 
@@ -43,8 +45,9 @@ export default function SettingsScreen({ navigation }) {
         electricityTariff: parseFloat(electricityTariff) || 8.5,
         waterTariff: parseFloat(waterTariff) || 25.0,
         occupants: parseInt(occupants, 10) || 3,
+        preferredCity: preferredCity.trim() || 'Delhi',
       });
-      Alert.alert('Settings Saved', 'Tariffs and household configuration updated.');
+      Alert.alert('Settings Saved', 'Tariffs, household configuration, and preferred city updated.');
     } catch (err) {
       Alert.alert('Error', 'Failed to save settings: ' + err.message);
     }
@@ -117,6 +120,15 @@ export default function SettingsScreen({ navigation }) {
           keyboardType="numeric"
           leftIcon="people-outline"
           suffix="Persons"
+        />
+
+        <CustomTextInput
+          label="Preferred City (Weather Telemetry)"
+          value={preferredCity}
+          onChangeText={setPreferredCity}
+          placeholder="e.g. Delhi, Mumbai, Bengaluru"
+          leftIcon="location-outline"
+          helperText="Syncs real-time climate data for weather-adaptive algorithms"
         />
 
         <AppButton

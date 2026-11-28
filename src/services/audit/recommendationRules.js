@@ -279,6 +279,10 @@ export function generateApplianceAuditRecommendations(appliance = {}, usageDetai
   return recommendations;
 }
 
+export const generateAuditRecommendations = (appliance = {}, weatherContext = null) =>
+  generateApplianceAuditRecommendations(appliance, {}, weatherContext);
+
 export default {
   generateApplianceAuditRecommendations,
+  generateAuditRecommendations,
 };

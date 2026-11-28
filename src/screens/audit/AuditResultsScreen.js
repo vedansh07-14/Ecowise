@@ -243,6 +243,13 @@ export default function AuditResultsScreen({ route, navigation }) {
       {/* Action Buttons Block */}
       <View style={styles.actionsBlock}>
         <AppButton
+          title="View In Resource Analytics"
+          icon="stats-chart-outline"
+          variant="outline"
+          size="md"
+          onPress={() => navigation.navigate('MainTabs', { screen: 'AnalyticsTab' })}
+        />
+        <AppButton
           title="Run Another Audit"
           icon="refresh-outline"
           variant="primary"
