@@ -4,8 +4,8 @@ import {
   View,
   Text,
   Pressable,
+  FlatList,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import {
   COLORS,
   TYPOGRAPHY,
@@ -16,23 +16,20 @@ import ScreenContainer from '../../components/common/ScreenContainer';
 import AppHeader from '../../components/common/AppHeader';
 import ApplianceCard from '../../components/common/ApplianceCard';
 import EmptyState from '../../components/common/EmptyState';
-import { MOCK_APPLIANCES } from '../../data/mockData';
+import { useAppliances } from '../../context/ApplianceContext';
 
 const FILTERS = ['All', 'Cooling', 'Kitchen', 'Laundry', 'Heating'];
 
 export default function ApplianceListScreen({ navigation }) {
   const [selectedFilter, setSelectedFilter] = useState('All');
-  const [appliances, setAppliances] = useState(MOCK_APPLIANCES);
+  const { appliances, toggleAppliancePower, setLastOpened, refreshAppliances, loading } = useAppliances();
 
   const handleTogglePower = (val, targetAppliance) => {
-    setAppliances((prev) =>
-      prev.map((item) =>
-        item.id === targetAppliance.id ? { ...item, isActive: val } : item
-      )
-    );
+    toggleAppliancePower(targetAppliance.id, val);
   };
 
   const handleAppliancePress = (appliance) => {
+    setLastOpened(appliance.id);
     navigation.navigate('ApplianceDetails', { applianceId: appliance.id });
   };
 
@@ -50,7 +47,7 @@ export default function ApplianceListScreen({ navigation }) {
   });
 
   return (
-    <ScreenContainer>
+    <ScreenContainer scrollable={false}>
       {/* Screen Header */}
       <AppHeader
         title="Appliance Inventory"
@@ -87,25 +84,31 @@ export default function ApplianceListScreen({ navigation }) {
         })}
       </View>
 
-      {/* Appliance Card List */}
-      {filteredAppliances.length > 0 ? (
-        filteredAppliances.map((item) => (
+      {/* Native FlatList Collection */}
+      <FlatList
+        data={filteredAppliances}
+        keyExtractor={(item) => item.id}
+        refreshing={loading}
+        onRefresh={refreshAppliances}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContent}
+        renderItem={({ item }) => (
           <ApplianceCard
-            key={item.id}
             appliance={item}
             onTogglePower={handleTogglePower}
             onPress={handleAppliancePress}
           />
-        ))
-      ) : (
-        <EmptyState
-          icon="cube-outline"
-          title={`No ${selectedFilter} Appliances`}
-          description="You haven't configured any appliances in this category yet."
-          actionLabel="Add Appliance"
-          onActionPress={() => navigation.navigate('AddAppliance')}
-        />
-      )}
+        )}
+        ListEmptyComponent={
+          <EmptyState
+            icon="cube-outline"
+            title={`No ${selectedFilter} Appliances`}
+            description="You haven't configured any appliances in this category yet."
+            actionLabel="Add Appliance"
+            onActionPress={() => navigation.navigate('AddAppliance')}
+          />
+        }
+      />
     </ScreenContainer>
   );
 }
@@ -138,5 +141,8 @@ const styles = StyleSheet.create({
   },
   filterTextInactive: {
     color: COLORS.textSecondary,
+  },
+  listContent: {
+    paddingBottom: 32,
   },
 });

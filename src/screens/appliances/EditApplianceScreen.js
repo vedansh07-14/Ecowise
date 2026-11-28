@@ -17,22 +17,24 @@ import ScreenContainer from '../../components/common/ScreenContainer';
 import AppHeader from '../../components/common/AppHeader';
 import CustomTextInput from '../../components/common/CustomTextInput';
 import AppButton from '../../components/common/AppButton';
-import { MOCK_APPLIANCES } from '../../data/mockData';
+import { useAppliances } from '../../context/ApplianceContext';
 
 export default function EditApplianceScreen({ route, navigation }) {
   const { applianceId } = route.params || {};
+  const { appliances, editAppliance, deleteAppliance } = useAppliances();
 
   const targetAppliance =
-    MOCK_APPLIANCES.find((item) => item.id === applianceId) || MOCK_APPLIANCES[0];
+    appliances.find((item) => item.id === applianceId) || appliances[0] || {};
 
-  const [name, setName] = useState(targetAppliance.name);
-  const [room, setRoom] = useState(targetAppliance.room);
-  const [watts, setWatts] = useState(String(targetAppliance.watts));
-  const [dailyHours, setDailyHours] = useState(String(targetAppliance.dailyUsageHours));
-  const [starRating, setStarRating] = useState(targetAppliance.starRating);
+  const [name, setName] = useState(targetAppliance.name || '');
+  const [room, setRoom] = useState(targetAppliance.room || 'Living Room');
+  const [watts, setWatts] = useState(String(targetAppliance.watts || targetAppliance.powerRating || 1000));
+  const [dailyHours, setDailyHours] = useState(String(targetAppliance.operatingHours || 4));
+  const [starRating, setStarRating] = useState(targetAppliance.starRating || 5);
+  const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       setErrors({ name: 'Name cannot be empty' });
       return;
@@ -42,9 +44,25 @@ export default function EditApplianceScreen({ route, navigation }) {
       return;
     }
 
-    Alert.alert('Appliance Updated', `${name} specifications saved.`, [
-      { text: 'OK', onPress: () => navigation.goBack() },
-    ]);
+    try {
+      setIsSaving(true);
+      await editAppliance(targetAppliance.id, {
+        name: name.trim(),
+        room: room.trim(),
+        powerRating: Number(watts),
+        watts: Number(watts),
+        operatingHours: Number(dailyHours || 4),
+        starRating,
+      });
+
+      Alert.alert('Appliance Updated', `${name} specifications saved.`, [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Failed to update appliance.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDelete = () => {
@@ -56,7 +74,8 @@ export default function EditApplianceScreen({ route, navigation }) {
         {
           text: 'Remove',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            await deleteAppliance(targetAppliance.id);
             Alert.alert('Removed', `${targetAppliance.name} removed from fleet.`);
             navigation.navigate('MainTabs');
           },
@@ -69,7 +88,7 @@ export default function EditApplianceScreen({ route, navigation }) {
     <ScreenContainer>
       <AppHeader
         title="Edit Appliance"
-        subtitle={`${targetAppliance.brand} • ${targetAppliance.category}`}
+        subtitle={`${targetAppliance.brand || 'Brand'} • ${targetAppliance.category || 'Category'}`}
         badgeText="SETTINGS"
         onBack={() => navigation.goBack()}
       />
@@ -142,6 +161,7 @@ export default function EditApplianceScreen({ route, navigation }) {
           icon="checkmark-outline"
           variant="primary"
           size="lg"
+          loading={isSaving}
           onPress={handleSave}
         />
 

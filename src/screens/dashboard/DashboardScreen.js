@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   StyleSheet,
   View,
   Text,
   Pressable,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -19,37 +18,37 @@ import AppHeader from '../../components/common/AppHeader';
 import SectionHeader from '../../components/common/SectionHeader';
 import StatCard from '../../components/common/StatCard';
 import ApplianceCard from '../../components/common/ApplianceCard';
-import ConsumptionCard from '../../components/common/ConsumptionCard';
 import AppButton from '../../components/common/AppButton';
-import { MOCK_APPLIANCES } from '../../data/mockData';
+import { useAppliances } from '../../context/ApplianceContext';
+import { useSettings } from '../../context/SettingsContext';
 
 export default function DashboardScreen({ navigation }) {
-  const [appliances, setAppliances] = useState(MOCK_APPLIANCES.slice(0, 3));
-  const [refreshing, setRefreshing] = useState(false);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 700);
-  };
+  const { appliances, toggleAppliancePower, setLastOpened, refreshAppliances, loading } = useAppliances();
+  const { settings } = useSettings();
 
   const handleTogglePower = (val, targetAppliance) => {
-    setAppliances((prev) =>
-      prev.map((item) =>
-        item.id === targetAppliance.id ? { ...item, isActive: val } : item
-      )
-    );
+    toggleAppliancePower(targetAppliance.id, val);
   };
 
   const handleAppliancePress = (appliance) => {
+    setLastOpened(appliance.id);
     navigation.navigate('ApplianceDetails', { applianceId: appliance.id });
   };
 
+  // Compute daily totals from persisted appliances
+  const activeCount = appliances.filter((a) => a.isActive).length;
+  const totalWatts = appliances
+    .filter((a) => a.isActive)
+    .reduce((sum, a) => sum + (a.watts || a.powerRating || 0), 0);
+  const dailyKWh = ((totalWatts * 5.5) / 1000).toFixed(1);
+  const dailyCost = (dailyKWh * (settings.electricityTariff || 8.5)).toFixed(2);
+
   return (
-    <ScreenContainer refreshing={refreshing} onRefresh={onRefresh}>
+    <ScreenContainer refreshing={loading} onRefresh={refreshAppliances}>
       {/* Top Header with Notification Trigger */}
       <AppHeader
         title="EcoWise Home"
-        subtitle="3 of 6 Connected Devices Active"
+        subtitle={`${activeCount} of ${appliances.length} Connected Devices Active`}
         badgeText="SMART FLEET"
         rightIcon="notifications-outline"
         onRightAction={() => navigation.navigate('Notifications')}
@@ -81,7 +80,9 @@ export default function DashboardScreen({ navigation }) {
               <Ionicons name="partly-sunny" size={20} color={COLORS.solarAmberVibrant} />
             </View>
             <Text style={styles.weatherTemp}>28°C</Text>
-            <Text style={styles.weatherCondition}>54% RH • Ideal</Text>
+            <Text style={styles.weatherCondition}>
+              {settings.preferredCity ? `${settings.preferredCity} • Clear` : '54% RH • Ideal'}
+            </Text>
           </Pressable>
         </View>
 
@@ -118,8 +119,8 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.statCol}>
           <StatCard
             label="Energy Used"
-            value="18.4 kWh"
-            subtext="₹156.40 est."
+            value={`${dailyKWh} kWh`}
+            subtext={`₹${dailyCost} est.`}
             icon="flash"
             iconColor={COLORS.solarAmber}
             iconBgColor={COLORS.solarAmberLight}
@@ -147,11 +148,11 @@ export default function DashboardScreen({ navigation }) {
       <SectionHeader
         title="Connected Appliances"
         subtitle="Tap to view telemetry, modes, and star ratings"
-        actionLabel="View All (6)"
+        actionLabel={`View All (${appliances.length})`}
         onActionPress={() => navigation.navigate('AppliancesTab')}
       />
 
-      {appliances.map((item) => (
+      {appliances.slice(0, 3).map((item) => (
         <ApplianceCard
           key={item.id}
           appliance={item}

@@ -16,6 +16,7 @@ import {
 import ScreenContainer from '../../components/common/ScreenContainer';
 import AppHeader from '../../components/common/AppHeader';
 import AppButton from '../../components/common/AppButton';
+import auditStorage from '../../services/storage/auditStorage';
 
 const AUDIT_QUESTIONS = [
   {
@@ -80,7 +81,7 @@ export default function ResourceAuditScreen({ navigation }) {
     setSelectedAnswers((prev) => ({ ...prev, [qId]: optionIndex }));
   };
 
-  const handleCalculate = () => {
+  const handleCalculate = async () => {
     let totalScore = 0;
     AUDIT_QUESTIONS.forEach((q) => {
       const chosenIndex = selectedAnswers[q.id] || 0;
@@ -92,6 +93,21 @@ export default function ResourceAuditScreen({ navigation }) {
     else if (totalScore >= 75) grade = 'A';
     else if (totalScore >= 60) grade = 'B';
     else grade = 'C';
+
+    try {
+      await auditStorage.saveAuditRecord({
+        score: totalScore,
+        grade,
+        status: 'completed',
+        recommendations: [
+          'Maintain AC at 24°C BEE baseline',
+          'Use cold wash cycles on laundry equipment',
+          'Eliminate phantom standby drain',
+        ],
+      });
+    } catch (e) {
+      console.warn('Could not save audit record to storage:', e);
+    }
 
     navigation.navigate('AuditResults', {
       score: totalScore,

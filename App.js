@@ -1,6 +1,8 @@
 import React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SettingsProvider } from './src/context/SettingsContext';
+import { ApplianceProvider } from './src/context/ApplianceContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
 const defaultMetrics = {
@@ -11,8 +13,12 @@ const defaultMetrics = {
 export default function App() {
   return (
     <SafeAreaProvider initialMetrics={defaultMetrics}>
-      <StatusBar style="dark" />
-      <AppNavigator />
+      <SettingsProvider>
+        <ApplianceProvider>
+          <StatusBar style="dark" />
+          <AppNavigator />
+        </ApplianceProvider>
+      </SettingsProvider>
     </SafeAreaProvider>
   );
 }

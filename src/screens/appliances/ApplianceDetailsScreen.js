@@ -20,29 +20,45 @@ import SectionHeader from '../../components/common/SectionHeader';
 import StatusBadge from '../../components/common/StatusBadge';
 import AppButton from '../../components/common/AppButton';
 import ProgressIndicator from '../../components/common/ProgressIndicator';
-import { MOCK_APPLIANCES } from '../../data/mockData';
+import { useAppliances } from '../../context/ApplianceContext';
 
 const MODES = ['Eco-Saver', 'Standard', 'Turbo', 'Sleep', 'Vacation'];
 
 export default function ApplianceDetailsScreen({ route, navigation }) {
   const { applianceId } = route.params || {};
+  const { appliances, toggleAppliancePower, editAppliance } = useAppliances();
 
-  // Find the exact appliance from dataset
+  // Find target appliance from live persisted collection
   const targetAppliance =
-    MOCK_APPLIANCES.find((item) => item.id === applianceId) || MOCK_APPLIANCES[0];
+    appliances.find((item) => item.id === applianceId) || appliances[0] || {};
 
   const [activeMode, setActiveMode] = useState(
-    targetAppliance.mode.split(' ')[0] || 'Eco-Saver'
+    (targetAppliance.mode || 'Eco-Saver').split(' ')[0]
   );
-  const [isActive, setIsActive] = useState(targetAppliance.isActive);
+
+  const handleModeChange = async (mode) => {
+    setActiveMode(mode);
+    if (targetAppliance.id) {
+      await editAppliance(targetAppliance.id, { mode });
+      Alert.alert('Mode Updated', `${targetAppliance.name} switched to ${mode}.`);
+    }
+  };
+
+  const handleTogglePower = () => {
+    if (targetAppliance.id) {
+      toggleAppliancePower(targetAppliance.id, !targetAppliance.isActive);
+    }
+  };
+
+  const isActive = Boolean(targetAppliance.isActive);
 
   return (
     <ScreenContainer>
       {/* Header with Back button and Edit Action */}
       <AppHeader
-        title={targetAppliance.name}
-        subtitle={`${targetAppliance.brand} • ${targetAppliance.room}`}
-        badgeText={`${targetAppliance.starRating} STAR BEE`}
+        title={targetAppliance.name || 'Appliance Details'}
+        subtitle={`${targetAppliance.brand || 'Brand'} • ${targetAppliance.room || 'Room'}`}
+        badgeText={`${targetAppliance.starRating || 5} STAR BEE`}
         onBack={() => navigation.goBack()}
         rightIcon="create-outline"
         onRightAction={() =>
@@ -55,7 +71,7 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
         <View style={styles.heroTopRow}>
           <View style={styles.iconCircle}>
             <Ionicons
-              name={targetAppliance.icon}
+              name={targetAppliance.icon || 'cube-outline'}
               size={32}
               color={COLORS.emeraldVibrant}
             />
@@ -68,16 +84,16 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
                 showDot
               />
               <StatusBadge
-                label={`${targetAppliance.watts} W Draw`}
+                label={`${targetAppliance.watts || targetAppliance.powerRating || 1000} W Draw`}
                 variant="energy"
                 icon="flash"
               />
             </View>
             <Text style={styles.heroDailyKWh}>
-              {targetAppliance.dailyKWh} kWh / day
+              {targetAppliance.dailyKWh || (((targetAppliance.watts || 1000) * 4) / 1000).toFixed(1)} kWh / day
             </Text>
             <Text style={styles.heroDailyHours}>
-              Active approx. {targetAppliance.dailyUsageHours} hrs/day
+              Active approx. {targetAppliance.operatingHours || 4} hrs/day
             </Text>
           </View>
         </View>
@@ -87,7 +103,7 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
         <View style={styles.powerSwitchRow}>
           <Text style={styles.powerSwitchLabel}>Appliance Operational Power</Text>
           <Pressable
-            onPress={() => setIsActive(!isActive)}
+            onPress={handleTogglePower}
             style={[
               styles.powerToggleBtn,
               isActive ? styles.powerToggleOn : styles.powerToggleOff,
@@ -122,10 +138,7 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
           return (
             <Pressable
               key={mode}
-              onPress={() => {
-                setActiveMode(mode);
-                Alert.alert('Mode Updated', `${targetAppliance.name} switched to ${mode}.`);
-              }}
+              onPress={() => handleModeChange(mode)}
               style={[
                 styles.modePill,
                 isSelected ? styles.modePillActive : styles.modePillInactive,
@@ -153,42 +166,42 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
       <View style={[styles.specCard, SHADOWS.card]}>
         <View style={styles.specRow}>
           <Text style={styles.specLabel}>Brand & Manufacturer</Text>
-          <Text style={styles.specValue}>{targetAppliance.brand}</Text>
+          <Text style={styles.specValue}>{targetAppliance.brand || 'Generic'}</Text>
         </View>
         <View style={styles.specDivider} />
 
         <View style={styles.specRow}>
           <Text style={styles.specLabel}>Assigned Room</Text>
-          <Text style={styles.specValue}>{targetAppliance.room}</Text>
+          <Text style={styles.specValue}>{targetAppliance.room || 'Living Room'}</Text>
         </View>
         <View style={styles.specDivider} />
 
         <View style={styles.specRow}>
           <Text style={styles.specLabel}>Operating Voltage</Text>
-          <Text style={styles.specValue}>{targetAppliance.voltage}</Text>
+          <Text style={styles.specValue}>{targetAppliance.voltage || '230V / 50Hz'}</Text>
         </View>
         <View style={styles.specDivider} />
 
         <View style={styles.specRow}>
           <Text style={styles.specLabel}>BEE Efficiency Rating</Text>
-          <Text style={styles.specValue}>{targetAppliance.starRating} Stars</Text>
+          <Text style={styles.specValue}>{targetAppliance.starRating || 5} Stars</Text>
         </View>
         <View style={styles.specDivider} />
 
         <View style={styles.specRow}>
           <Text style={styles.specLabel}>Target Eco Setpoint</Text>
           <Text style={[styles.specValue, { color: COLORS.emerald }]}>
-            {targetAppliance.recommendedTemp}
+            {targetAppliance.recommendedTemp || 'Standard Eco Mode'}
           </Text>
         </View>
 
-        {targetAppliance.waterLiters !== undefined && (
+        {(targetAppliance.waterConsumption !== null && targetAppliance.waterConsumption !== undefined) && (
           <>
             <View style={styles.specDivider} />
             <View style={styles.specRow}>
               <Text style={styles.specLabel}>Water Consumption</Text>
               <Text style={[styles.specValue, { color: COLORS.waterBlue }]}>
-                {targetAppliance.waterLiters} Liters / cycle
+                {targetAppliance.waterConsumption} Liters / cycle
               </Text>
             </View>
           </>
@@ -203,10 +216,10 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
       <View style={[styles.maintenanceCard, SHADOWS.card]}>
         <View style={styles.maintenanceHeader}>
           <Text style={styles.maintenanceTitle}>Filter Health Status</Text>
-          <Text style={styles.maintenanceValue}>{targetAppliance.filterLifePercentage}%</Text>
+          <Text style={styles.maintenanceValue}>{targetAppliance.filterLifePercentage || 80}%</Text>
         </View>
         <ProgressIndicator
-          progress={targetAppliance.filterLifePercentage / 100}
+          progress={(targetAppliance.filterLifePercentage || 80) / 100}
           color={COLORS.emeraldVibrant}
           height={8}
         />
@@ -216,10 +229,12 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
       </View>
 
       {/* Conservation Notes Box */}
-      <View style={styles.notesBox}>
-        <Ionicons name="bulb-outline" size={18} color={COLORS.forestDeep} />
-        <Text style={styles.notesText}>{targetAppliance.notes}</Text>
-      </View>
+      {targetAppliance.notes ? (
+        <View style={styles.notesBox}>
+          <Ionicons name="bulb-outline" size={18} color={COLORS.forestDeep} />
+          <Text style={styles.notesText}>{targetAppliance.notes}</Text>
+        </View>
+      ) : null}
 
       {/* Action Buttons */}
       <View style={styles.actionsBlock}>

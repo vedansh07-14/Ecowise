@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -18,15 +18,36 @@ import AppHeader from '../../components/common/AppHeader';
 import SectionHeader from '../../components/common/SectionHeader';
 import CustomTextInput from '../../components/common/CustomTextInput';
 import AppButton from '../../components/common/AppButton';
+import { useSettings } from '../../context/SettingsContext';
+import { useAppliances } from '../../context/ApplianceContext';
 
 export default function SettingsScreen({ navigation }) {
-  const [electricityTariff, setElectricityTariff] = useState('8.50');
-  const [waterTariff, setWaterTariff] = useState('25.00');
-  const [occupants, setOccupants] = useState('3');
-  const [city, setCity] = useState('Delhi NCR');
+  const { settings, updateSettings, resetAllData } = useSettings();
+  const { refreshAppliances } = useAppliances();
 
-  const handleSaveTariff = () => {
-    Alert.alert('Settings Saved', 'Tariffs and household configuration updated.');
+  const [electricityTariff, setElectricityTariff] = useState(String(settings?.electricityTariff ?? '8.50'));
+  const [waterTariff, setWaterTariff] = useState(String(settings?.waterTariff ?? '25.00'));
+  const [occupants, setOccupants] = useState(String(settings?.occupants ?? '3'));
+
+  useEffect(() => {
+    if (settings) {
+      setElectricityTariff(String(settings.electricityTariff ?? '8.50'));
+      setWaterTariff(String(settings.waterTariff ?? '25.00'));
+      setOccupants(String(settings.occupants ?? '3'));
+    }
+  }, [settings]);
+
+  const handleSaveTariff = async () => {
+    try {
+      await updateSettings({
+        electricityTariff: parseFloat(electricityTariff) || 8.5,
+        waterTariff: parseFloat(waterTariff) || 25.0,
+        occupants: parseInt(occupants, 10) || 3,
+      });
+      Alert.alert('Settings Saved', 'Tariffs and household configuration updated.');
+    } catch (err) {
+      Alert.alert('Error', 'Failed to save settings: ' + err.message);
+    }
   };
 
   const handleResetData = () => {
@@ -38,7 +59,15 @@ export default function SettingsScreen({ navigation }) {
         {
           text: 'Reset',
           style: 'destructive',
-          onPress: () => Alert.alert('Reset Complete', 'Local data restored to defaults.'),
+          onPress: async () => {
+            try {
+              await resetAllData();
+              await refreshAppliances();
+              Alert.alert('Reset Complete', 'Local data restored to defaults.');
+            } catch (err) {
+              Alert.alert('Error', 'Failed to reset data: ' + err.message);
+            }
+          },
         },
       ]
     );

@@ -18,8 +18,11 @@ import AppHeader from '../../components/common/AppHeader';
 import CustomTextInput from '../../components/common/CustomTextInput';
 import AppButton from '../../components/common/AppButton';
 import { APPLIANCE_CATEGORIES, COMMON_BRANDS } from '../../constants/applianceCategories';
+import { useAppliances } from '../../context/ApplianceContext';
 
 export default function AddApplianceScreen({ navigation }) {
+  const { addAppliance } = useAppliances();
+
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('Samsung');
   const [category, setCategory] = useState('air_conditioner');
@@ -27,9 +30,10 @@ export default function AddApplianceScreen({ navigation }) {
   const [watts, setWatts] = useState('1400');
   const [waterLiters, setWaterLiters] = useState('');
   const [starRating, setStarRating] = useState(5);
+  const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const newErrors = {};
     if (!name.trim()) {
       newErrors.name = 'Please provide an appliance name (e.g. Master AC)';
@@ -43,9 +47,30 @@ export default function AddApplianceScreen({ navigation }) {
       return;
     }
 
-    Alert.alert('Appliance Added', `${name} has been added to your smart home fleet.`, [
-      { text: 'OK', onPress: () => navigation.goBack() },
-    ]);
+    try {
+      setIsSaving(true);
+      const catObj = APPLIANCE_CATEGORIES[Object.keys(APPLIANCE_CATEGORIES).find(k => APPLIANCE_CATEGORIES[k].id === category)] || {};
+      await addAppliance({
+        name: name.trim(),
+        brand,
+        category,
+        room,
+        powerRating: Number(watts),
+        waterConsumption: waterLiters ? Number(waterLiters) : null,
+        starRating,
+        icon: catObj.icon || 'cube-outline',
+        mode: 'Eco-Saver',
+        isActive: true,
+      });
+
+      Alert.alert('Appliance Added', `${name} has been added to your smart home fleet.`, [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Failed to save appliance to storage.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const isWaterAppliance =
@@ -225,6 +250,7 @@ export default function AddApplianceScreen({ navigation }) {
           icon="checkmark-circle-outline"
           variant="primary"
           size="lg"
+          loading={isSaving}
           onPress={handleSave}
         />
       </View>

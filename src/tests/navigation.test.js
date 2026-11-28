@@ -1,11 +1,23 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import AppNavigator from '../navigation/AppNavigator';
+import { SettingsProvider } from '../context/SettingsContext';
+import { ApplianceProvider } from '../context/ApplianceContext';
+
+function renderNavigator(initialRouteName) {
+  return render(
+    <SettingsProvider>
+      <ApplianceProvider>
+        <AppNavigator initialRouteName={initialRouteName} />
+      </ApplianceProvider>
+    </SettingsProvider>
+  );
+}
 
 describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
   // Test 1: Initial Render on MainTabs (Home)
   it('renders MainTabs with Dashboard by default', async () => {
-    await render(<AppNavigator initialRouteName="MainTabs" />);
+    await renderNavigator('MainTabs');
 
     expect(screen.getByText('EcoWise Home')).toBeTruthy();
     expect(screen.getByText('SUSTAINABILITY INDEX')).toBeTruthy();
@@ -16,7 +28,7 @@ describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
 
   // Test 2: Tab Navigation between Tabs
   it('switches between Bottom Tabs successfully', async () => {
-    await render(<AppNavigator initialRouteName="MainTabs" />);
+    await renderNavigator('MainTabs');
 
     // Switch to Appliances Tab
     const appliancesTab = screen.getByText('Appliances');
@@ -49,7 +61,7 @@ describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
 
   // Test 3: Appliance Details Navigation with route.params
   it('navigates to ApplianceDetails with correct route parameters when an appliance is pressed', async () => {
-    await render(<AppNavigator initialRouteName="MainTabs" />);
+    await renderNavigator('MainTabs');
 
     // Press on LG AC from Dashboard
     const applianceItem = screen.getByText('Dual Inverter Split AC');
@@ -65,7 +77,7 @@ describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
 
   // Test 4: Add Appliance Navigation and Back Action
   it('navigates to AddAppliance screen and back button returns', async () => {
-    await render(<AppNavigator initialRouteName="MainTabs" />);
+    await renderNavigator('MainTabs');
 
     const addBtn = screen.getByText('Add New Appliance');
     await act(async () => {
@@ -87,7 +99,7 @@ describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
 
   // Test 5: Onboarding Flow Wizard
   it('walks through Onboarding multi-step wizard and transitions to MainTabs', async () => {
-    await render(<AppNavigator initialRouteName="Onboarding" />);
+    await renderNavigator('Onboarding');
 
     expect(screen.getByText('Welcome to EcoWise')).toBeTruthy();
     expect(screen.getByText('Step 1 of 5')).toBeTruthy();
@@ -127,7 +139,7 @@ describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
 
   // Test 6: Resource Audit to Audit Results Navigation
   it('runs ResourceAudit and navigates to AuditResults with score parameters', async () => {
-    await render(<AppNavigator initialRouteName="ResourceAudit" />);
+    await renderNavigator('ResourceAudit');
 
     expect(screen.getByText('Smart Resource Audit')).toBeTruthy();
     expect(screen.getByText('Question 1 of 5')).toBeTruthy();
@@ -143,7 +155,7 @@ describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
 
   // Test 7: Notifications to Reminder Details Navigation
   it('opens ReminderDetails when notification is clicked', async () => {
-    await render(<AppNavigator initialRouteName="Notifications" />);
+    await renderNavigator('Notifications');
 
     expect(screen.getByText('System Alerts & Maintenance Reminders')).toBeTruthy();
 

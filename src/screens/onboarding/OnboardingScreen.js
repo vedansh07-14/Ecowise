@@ -19,6 +19,7 @@ import AppButton from '../../components/common/AppButton';
 import CustomTextInput from '../../components/common/CustomTextInput';
 import ProgressIndicator from '../../components/common/ProgressIndicator';
 import { CITIES } from '../../data/mockData';
+import { useSettings } from '../../context/SettingsContext';
 
 const STEPS = [
   { key: 'welcome', title: 'Welcome to EcoWise', subtitle: 'Smart Resource Conservation' },
@@ -29,6 +30,7 @@ const STEPS = [
 ];
 
 export default function OnboardingScreen({ navigation }) {
+  const { updateSettings, completeOnboarding } = useSettings();
   const [currentStep, setCurrentStep] = useState(0);
 
   // Form State
@@ -75,7 +77,19 @@ export default function OnboardingScreen({ navigation }) {
     finishOnboarding();
   };
 
-  const finishOnboarding = () => {
+  const finishOnboarding = async () => {
+    try {
+      await updateSettings({
+        occupants: parseInt(occupants, 10) || 3,
+        dwellingType,
+        electricityTariff: parseFloat(electricityRate) || 8.5,
+        waterTariff: parseFloat(waterRate) || 25.0,
+        preferredCity: selectedCity,
+      });
+      await completeOnboarding();
+    } catch (err) {
+      console.warn('Failed to save onboarding settings:', err);
+    }
     navigation.replace('MainTabs');
   };
 
