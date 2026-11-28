@@ -81,6 +81,23 @@ export function createApplianceModel(raw) {
     icon: raw.icon || 'cube-outline',
     voltage: raw.voltage || '230V / 50Hz',
     notes: raw.notes || '',
+
+    // Smart Onboarding & OCR Source Tracking (Phase 10.5)
+    powerRatingSource: raw.powerRatingSource || 'manual_entry',
+    specSource: raw.specSource || {},
+    annualEnergyConsumption:
+      raw.annualEnergyConsumption !== undefined && raw.annualEnergyConsumption !== null
+        ? Number(raw.annualEnergyConsumption)
+        : null,
+    coolingCapacity: raw.coolingCapacity || null,
+    washType: raw.washType || null,
+    tankCapacityLiters:
+      raw.tankCapacityLiters !== undefined && raw.tankCapacityLiters !== null
+        ? Number(raw.tankCapacityLiters)
+        : null,
+    recommendedTemp: raw.recommendedTemp || null,
+    hasVentilation: raw.hasVentilation !== undefined ? Boolean(raw.hasVentilation) : true,
+    isColdWash: raw.isColdWash !== undefined ? Boolean(raw.isColdWash) : false,
   };
 }
 

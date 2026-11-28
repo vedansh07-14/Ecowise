@@ -190,6 +190,7 @@ export async function fetchWeather(latitude, longitude, cityName = 'Local City',
 
     const cleanData = {
       cityName,
+      city: cityName,
       latitude,
       longitude,
       temperature: Math.round(rawData.current.temperature_2m),
@@ -205,6 +206,12 @@ export async function fetchWeather(latitude, longitude, cityName = 'Local City',
       lastUpdated: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       fetchedAt: now.toISOString(),
       isCached: false,
+      current: {
+        temperature: Math.round(rawData.current.temperature_2m),
+        humidity: Math.round(rawData.current.relative_humidity_2m),
+        condition: wmo.condition,
+        icon: wmo.icon,
+      },
     };
 
     // Save successful live response to local cache

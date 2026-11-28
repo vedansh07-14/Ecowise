@@ -306,3 +306,7 @@ export function calculateApplianceEnergy(appliance, options = {}) {
     formulaUsed,
   };
 }
+
+// Convenience Aliases
+export const calculateDailyEnergy = (watts, hours) => calculateBasicEnergy(watts, hours, 'day');
+export const calculateEnergyCost = calculateElectricityCost;

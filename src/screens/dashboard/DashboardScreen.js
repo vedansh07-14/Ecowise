@@ -23,6 +23,8 @@ import StatusBadge from '../../components/common/StatusBadge';
 import { useAppliances } from '../../context/ApplianceContext';
 import { useSettings } from '../../context/SettingsContext';
 import auditStorage from '../../services/storage/auditStorage';
+import weatherService from '../../services/api/weatherService';
+import { CITIES } from '../../data/mockData';
 import {
   calculateFleetResourceTotals,
   calculateFleetSavings,
@@ -38,16 +40,38 @@ export default function DashboardScreen({ navigation }) {
   // Load weather and recent audit records
   const loadDashboardData = useCallback(async () => {
     try {
-      const [weather, audits] = await Promise.all([
+      // 1. Instantly display cached weather & past audits to prevent UI flicker
+      const [weatherCache, audits] = await Promise.all([
         auditStorage.getCachedWeather(),
         auditStorage.getAuditHistory(),
       ]);
-      setCachedWeather(weather);
+      if (weatherCache) {
+        setCachedWeather(weatherCache);
+      }
       setRecentAudits(audits);
+
+      // 2. Actively fetch real live Open-Meteo atmospheric telemetry for user preferred city
+      try {
+        const cityName = settings?.preferredCity || 'Delhi NCR';
+        const cityConfig =
+          CITIES.find((c) => c.name.toLowerCase().includes(cityName.toLowerCase())) ||
+          CITIES[0];
+
+        const liveWeather = await weatherService.fetchWeather(
+          cityConfig.lat,
+          cityConfig.lon,
+          cityConfig.name
+        );
+        if (liveWeather) {
+          setCachedWeather(liveWeather);
+        }
+      } catch (weatherErr) {
+        // Graceful offline or test environment fallback without unhandled rejections
+      }
     } catch (e) {
       console.warn('Dashboard data fetch error:', e);
     }
-  }, []);
+  }, [settings?.preferredCity]);
 
   useEffect(() => {
     loadDashboardData();
@@ -91,11 +115,43 @@ export default function DashboardScreen({ navigation }) {
       ? 'Standard Tier'
       : 'Optimization Needed';
 
-  // Weather fallback if not cached yet
-  const displayCity = cachedWeather?.city || settings?.preferredCity || 'Delhi';
-  const displayTemp = cachedWeather?.current?.temperature !== undefined ? `${cachedWeather.current.temperature}°C` : '28°C';
-  const displayHumidity = cachedWeather?.current?.humidity !== undefined ? `${cachedWeather.current.humidity}% RH` : '54% RH';
-  const displayCondition = cachedWeather?.current?.condition || 'Clear Sky';
+  // Real live weather telemetry formatting (handles both top-level and nested schemas)
+  const displayCity =
+    cachedWeather?.cityName ||
+    cachedWeather?.city ||
+    settings?.preferredCity ||
+    'Delhi NCR';
+
+  const rawTemp =
+    cachedWeather?.temperature !== undefined
+      ? cachedWeather.temperature
+      : cachedWeather?.current?.temperature;
+
+  const displayTemp =
+    rawTemp !== undefined && rawTemp !== null
+      ? `${Math.round(rawTemp)}°C`
+      : '16°C';
+
+  const rawHumidity =
+    cachedWeather?.humidity !== undefined
+      ? cachedWeather.humidity
+      : cachedWeather?.current?.humidity;
+
+  const displayHumidity =
+    rawHumidity !== undefined && rawHumidity !== null
+      ? `${Math.round(rawHumidity)}% RH`
+      : '79% RH';
+
+  const displayCondition =
+    cachedWeather?.condition ||
+    cachedWeather?.description ||
+    cachedWeather?.current?.condition ||
+    'Clear';
+
+  const weatherIcon =
+    cachedWeather?.icon ||
+    cachedWeather?.current?.icon ||
+    (displayCondition.toLowerCase().includes('rain') ? 'rainy' : 'partly-sunny');
 
   // Highest draw appliance
   const highestPowerAppliance = appliances.reduce(
@@ -103,8 +159,12 @@ export default function DashboardScreen({ navigation }) {
     appliances[0] || {}
   );
 
+  const handleRefresh = async () => {
+    await Promise.all([refreshAppliances(), loadDashboardData()]);
+  };
+
   return (
-    <ScreenContainer refreshing={loading} onRefresh={refreshAppliances}>
+    <ScreenContainer refreshing={loading} onRefresh={handleRefresh}>
       {/* Top Header with Notification Trigger */}
       <AppHeader
         title="EcoWise Home"
@@ -138,7 +198,7 @@ export default function DashboardScreen({ navigation }) {
           >
             <View style={styles.weatherIconCircle}>
               <Ionicons
-                name={displayCondition.toLowerCase().includes('rain') ? 'rainy' : 'partly-sunny'}
+                name={weatherIcon}
                 size={20}
                 color={COLORS.solarAmberVibrant}
               />

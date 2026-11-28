@@ -256,3 +256,6 @@ export function calculateApplianceWater(appliance, options = {}) {
     isWaterAppliance: true,
   };
 }
+
+// Convenience Aliases
+export const calculateDailyWater = (waterPerUnit, count) => calculateBasicWater(waterPerUnit, count, 'day');
