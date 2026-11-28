@@ -79,7 +79,20 @@ export function ApplianceProvider({ children }) {
 export function useAppliances() {
   const context = useContext(ApplianceContext);
   if (!context) {
-    throw new Error('useAppliances must be used within an ApplianceProvider');
+    return {
+      appliances: [],
+      loading: false,
+      lastOpenedApplianceId: null,
+      addAppliance: async () => {},
+      editAppliance: async () => {},
+      deleteAppliance: async () => {},
+      toggleAppliancePower: async () => {},
+      setLastOpened: async () => {},
+      refreshAppliances: async () => {},
+    };
   }
   return context;
 }
+
+export const useAppliance = useAppliances;
+export default ApplianceContext;

@@ -133,8 +133,16 @@ export function createReminderModel(raw) {
     id: raw.id || `rem_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     applianceId: raw.applianceId || null,
     title: (raw.title || 'Appliance Maintenance Reminder').trim(),
+    body: (raw.body || raw.message || '').trim(),
+    type: raw.type || 'maintenance',
+    severity: raw.severity || 'info',
     scheduledAt: raw.scheduledAt || new Date().toISOString(),
     notificationId: raw.notificationId || null,
+    channelId: raw.channelId || null,
     enabled: raw.enabled !== undefined ? Boolean(raw.enabled) : true,
+    metadata: raw.metadata || {},
+    createdAt: raw.createdAt || new Date().toISOString(),
+    updatedAt: raw.updatedAt || null,
+    cancelledAt: raw.cancelledAt || null,
   };
 }

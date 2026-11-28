@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import TabNavigator from './TabNavigator';
 import linking from './linking';
+import { navigationRef } from './navigationRef';
 
 import OnboardingScreen from '../screens/onboarding/OnboardingScreen';
 import DashboardScreen from '../screens/dashboard/DashboardScreen';
@@ -23,7 +24,7 @@ const Stack = createNativeStackNavigator();
 
 export default function AppNavigator({ initialRouteName = 'MainTabs' }) {
   return (
-    <NavigationContainer linking={linking}>
+    <NavigationContainer ref={navigationRef} linking={linking}>
       <Stack.Navigator
         initialRouteName={initialRouteName}
         screenOptions={{
