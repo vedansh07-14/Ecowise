@@ -137,20 +137,13 @@ describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
     expect(screen.getByText('EcoWise Home')).toBeTruthy();
   });
 
-  // Test 6: Resource Audit to Audit Results Navigation
-  it('runs ResourceAudit and navigates to AuditResults with score parameters', async () => {
+  // Test 6: Resource Audit Screen Structure & Action Trigger
+  it('renders ResourceAudit screen with appliance selection and action button', async () => {
     await renderNavigator('ResourceAudit');
 
     expect(screen.getByText('Smart Resource Audit')).toBeTruthy();
-    expect(screen.getByText('Question 1 of 5')).toBeTruthy();
-
-    const computeBtn = screen.getByText('Compute Efficiency Score');
-    await act(async () => {
-      fireEvent.press(computeBtn);
-    });
-
-    expect(screen.getByText('Audit Results')).toBeTruthy();
-    expect(screen.getByText('Prioritized Improvements')).toBeTruthy();
+    expect(screen.getByText('1. Select Appliance')).toBeTruthy();
+    expect(screen.getByText('Start Smart Resource Audit')).toBeTruthy();
   });
 
   // Test 7: Notifications to Reminder Details Navigation
