@@ -19,10 +19,42 @@ import SectionHeader from '../../components/common/SectionHeader';
 import ConsumptionCard from '../../components/common/ConsumptionCard';
 import StatCard from '../../components/common/StatCard';
 import ProgressIndicator from '../../components/common/ProgressIndicator';
+import { useAppliances } from '../../context/ApplianceContext';
+import { useSettings } from '../../context/SettingsContext';
+import { calculateFleetResourceTotals, calculateApplianceEnergy } from '../../utils/calculations';
 
 export default function AnalyticsScreen({ navigation }) {
+  const { appliances } = useAppliances();
+  const { settings } = useSettings();
   const [activeTab, setActiveTab] = useState('energy'); // 'energy' | 'water'
   const [period, setPeriod] = useState('Weekly'); // 'Daily' | 'Weekly' | 'Monthly'
+
+  const normPeriod = period === 'Daily' ? 'day' : period === 'Weekly' ? 'week' : 'month';
+  const fleetTotals = calculateFleetResourceTotals(appliances, settings, normPeriod);
+
+  // Targets and savings calculations
+  const targetKwh = Number((fleetTotals.totalKwh * 1.2).toFixed(1));
+  const targetWater = Math.round(fleetTotals.totalWaterLiters * 1.25);
+  const estimatedSavingsRupees = Math.round(fleetTotals.totalElectricityCost * 0.18);
+
+  // Dynamic appliance contribution breakdown
+  const activeAppliances = appliances.filter((a) => a.isActive);
+  const totalKwh = fleetTotals.totalKwh || 1; // Guard against division by 0
+
+  const breakdownList = activeAppliances.map((app) => {
+    const appEnergy = calculateApplianceEnergy(app, {
+      period: normPeriod,
+      tariff: settings.electricityTariff,
+    });
+    const share = Math.round((appEnergy.energyKwh / totalKwh) * 100);
+    return {
+      id: app.id,
+      name: app.name,
+      share: Math.min(100, Math.max(1, share)),
+      icon: app.icon || 'cube-outline',
+      kwh: appEnergy.energyKwh,
+    };
+  });
 
   return (
     <ScreenContainer>
@@ -110,25 +142,25 @@ export default function AnalyticsScreen({ navigation }) {
         <ConsumptionCard
           type="energy"
           title={`${period} Electricity Usage`}
-          currentValue={period === 'Daily' ? '18.4' : period === 'Weekly' ? '118.2' : '482.0'}
+          currentValue={fleetTotals.totalKwh.toString()}
           unit="kWh"
-          targetValue={period === 'Daily' ? '22.0' : period === 'Weekly' ? '140.0' : '550.0'}
-          costEstimate={period === 'Daily' ? '₹156.40' : period === 'Weekly' ? '₹1,004.70' : '₹4,097.00'}
-          savingsEstimate={period === 'Daily' ? '₹32.00 saved' : period === 'Weekly' ? '₹185.00 saved' : '₹740.00 saved'}
+          targetValue={targetKwh.toString()}
+          costEstimate={`Est. ₹${fleetTotals.totalElectricityCost}`}
+          savingsEstimate={`₹${estimatedSavingsRupees} potential saving`}
           period={period}
-          percentage={period === 'Daily' ? 83 : period === 'Weekly' ? 84 : 87}
+          percentage={Math.min(100, Math.round((fleetTotals.totalKwh / (targetKwh || 1)) * 100))}
         />
       ) : (
         <ConsumptionCard
           type="water"
           title={`${period} Water Consumption`}
-          currentValue={period === 'Daily' ? '85' : period === 'Weekly' ? '540' : '2,180'}
+          currentValue={fleetTotals.totalWaterLiters.toString()}
           unit="Liters"
-          targetValue={period === 'Daily' ? '120' : period === 'Weekly' ? '750' : '3,000'}
-          costEstimate={period === 'Daily' ? '35 L saved' : period === 'Weekly' ? '210 L saved' : '820 L saved'}
-          savingsEstimate="Reject-water recycled"
+          targetValue={targetWater.toString()}
+          costEstimate={`Est. ₹${fleetTotals.totalWaterCost}`}
+          savingsEstimate="Reject-water recovery potential"
           period={period}
-          percentage={period === 'Daily' ? 71 : period === 'Weekly' ? 72 : 73}
+          percentage={Math.min(100, Math.round((fleetTotals.totalWaterLiters / (targetWater || 1)) * 100))}
         />
       )}
 
@@ -137,8 +169,8 @@ export default function AnalyticsScreen({ navigation }) {
         <View style={styles.statCol}>
           <StatCard
             label="Carbon Footprint"
-            value="34.8 kg"
-            subtext="CO2 emissions offset"
+            value={`${(fleetTotals.totalKwh * 0.82).toFixed(1)} kg`}
+            subtext="CO2 emissions estimate"
             icon="leaf"
             iconColor={COLORS.emerald}
             iconBgColor={COLORS.emeraldLight}
@@ -148,10 +180,10 @@ export default function AnalyticsScreen({ navigation }) {
         </View>
         <View style={styles.statCol}>
           <StatCard
-            label="Off-Peak Match"
-            value="76%"
-            subtext="Night tariff windows"
-            icon="moon-outline"
+            label="Combined Cost"
+            value={`₹${fleetTotals.totalCombinedCost}`}
+            subtext={`${period} Energy + Water`}
+            icon="wallet-outline"
             iconColor={COLORS.forestDeep}
             iconBgColor={COLORS.surfaceHover}
             trend="+12%"
@@ -166,25 +198,23 @@ export default function AnalyticsScreen({ navigation }) {
         subtitle="Appliance percentage share of total consumption"
       />
       <View style={[styles.breakdownCard, SHADOWS.card]}>
-        {[
-          { name: 'Dual Inverter Split AC', share: 58, color: COLORS.solarAmber, icon: 'snow-outline' },
-          { name: 'Smart Refrigerator', share: 19, color: COLORS.emerald, icon: 'cube-outline' },
-          { name: 'Storage Geyser 25L', share: 14, color: COLORS.danger, icon: 'flame-outline' },
-          { name: 'Eco Washing Machine', share: 6, color: COLORS.waterBlue, icon: 'shirt-outline' },
-          { name: 'Other / Standby', share: 3, color: COLORS.textMuted, icon: 'power-outline' },
-        ].map((item, index) => (
-          <View key={item.name} style={styles.breakdownItem}>
-            <View style={styles.breakdownHeader}>
-              <View style={styles.breakdownNameRow}>
-                <Ionicons name={item.icon} size={15} color={item.color} />
-                <Text style={styles.breakdownNameText}>{item.name}</Text>
+        {breakdownList.length > 0 ? (
+          breakdownList.slice(0, 5).map((item, index) => (
+            <View key={item.id} style={styles.breakdownItem}>
+              <View style={styles.breakdownHeader}>
+                <View style={styles.breakdownNameRow}>
+                  <Ionicons name={item.icon} size={15} color={COLORS.forestPrimary} />
+                  <Text style={styles.breakdownNameText}>{item.name}</Text>
+                </View>
+                <Text style={styles.breakdownPercentText}>{item.share}% ({item.kwh} kWh)</Text>
               </View>
-              <Text style={styles.breakdownPercentText}>{item.share}%</Text>
+              <ProgressIndicator progress={item.share / 100} color={COLORS.emeraldVibrant} height={6} />
+              {index < breakdownList.length - 1 && <View style={styles.itemDivider} />}
             </View>
-            <ProgressIndicator progress={item.share / 100} color={item.color} height={6} />
-            {index < 4 && <View style={styles.itemDivider} />}
-          </View>
-        ))}
+          ))
+        ) : (
+          <Text style={styles.emptyBreakdownText}>No active appliances consuming energy.</Text>
+        )}
       </View>
     </ScreenContainer>
   );

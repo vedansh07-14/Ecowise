@@ -21,6 +21,7 @@ import ApplianceCard from '../../components/common/ApplianceCard';
 import AppButton from '../../components/common/AppButton';
 import { useAppliances } from '../../context/ApplianceContext';
 import { useSettings } from '../../context/SettingsContext';
+import { calculateFleetResourceTotals } from '../../utils/calculations';
 
 export default function DashboardScreen({ navigation }) {
   const { appliances, toggleAppliancePower, setLastOpened, refreshAppliances, loading } = useAppliances();
@@ -35,13 +36,11 @@ export default function DashboardScreen({ navigation }) {
     navigation.navigate('ApplianceDetails', { applianceId: appliance.id });
   };
 
-  // Compute daily totals from persisted appliances
+  // Compute daily and monthly totals using the calculation engine
   const activeCount = appliances.filter((a) => a.isActive).length;
-  const totalWatts = appliances
-    .filter((a) => a.isActive)
-    .reduce((sum, a) => sum + (a.watts || a.powerRating || 0), 0);
-  const dailyKWh = ((totalWatts * 5.5) / 1000).toFixed(1);
-  const dailyCost = (dailyKWh * (settings.electricityTariff || 8.5)).toFixed(2);
+  const fleetTotals = calculateFleetResourceTotals(appliances, settings, 'day');
+  const monthlyFleet = calculateFleetResourceTotals(appliances, settings, 'month');
+  const projectedSavings = Math.round(monthlyFleet.totalElectricityCost * 0.18);
 
   return (
     <ScreenContainer refreshing={loading} onRefresh={refreshAppliances}>
@@ -91,7 +90,7 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.heroFooter}>
           <View style={styles.heroFooterItem}>
             <Ionicons name="leaf-outline" size={15} color={COLORS.emeraldGlow} />
-            <Text style={styles.heroFooterText}>₹680 projected savings this month</Text>
+            <Text style={styles.heroFooterText}>₹{projectedSavings || 680} projected savings this month</Text>
           </View>
 
           <Pressable
@@ -119,8 +118,8 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.statCol}>
           <StatCard
             label="Energy Used"
-            value={`${dailyKWh} kWh`}
-            subtext={`₹${dailyCost} est.`}
+            value={`${fleetTotals.totalKwh} kWh`}
+            subtext={`Est. ₹${fleetTotals.totalElectricityCost}`}
             icon="flash"
             iconColor={COLORS.solarAmber}
             iconBgColor={COLORS.solarAmberLight}
@@ -132,8 +131,8 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.statCol}>
           <StatCard
             label="Water Used"
-            value="85 L"
-            subtext="35 L conserved"
+            value={`${fleetTotals.totalWaterLiters} L`}
+            subtext={`Est. ₹${fleetTotals.totalWaterCost}`}
             icon="water"
             iconColor={COLORS.waterBlue}
             iconBgColor={COLORS.waterBlueLight}
@@ -156,6 +155,7 @@ export default function DashboardScreen({ navigation }) {
         <ApplianceCard
           key={item.id}
           appliance={item}
+          tariff={settings.electricityTariff}
           onTogglePower={handleTogglePower}
           onPress={handleAppliancePress}
         />

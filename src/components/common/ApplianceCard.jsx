@@ -16,12 +16,14 @@ import {
   SHADOWS,
 } from '../../constants/theme';
 import StatusBadge from './StatusBadge';
+import { calculateApplianceEnergy, calculateApplianceWater } from '../../utils/calculations';
 
 export default function ApplianceCard({
   appliance,
   onPress,
   onTogglePower,
   style,
+  tariff = 8.5,
 }) {
   const {
     name = 'Appliance',
@@ -36,6 +38,9 @@ export default function ApplianceCard({
     imageUri,
     icon = 'cube-outline',
   } = appliance || {};
+
+  const energyEst = calculateApplianceEnergy(appliance || {}, { tariff });
+  const waterEst = calculateApplianceWater(appliance || {});
 
   return (
     <Pressable
@@ -130,10 +135,18 @@ export default function ApplianceCard({
             <Text style={styles.metricValue}>{watts} W</Text>
           </View>
 
-          {waterLiters !== undefined && waterLiters !== null && (
+          {isActive && energyEst.energyKwh > 0 && (
+            <View style={styles.pillMetric}>
+              <Text style={styles.metricValue}>Est. {energyEst.energyKwh} kWh/d</Text>
+            </View>
+          )}
+
+          {waterEst.isWaterAppliance && waterEst.waterLiters > 0 && (
             <View style={[styles.pillMetric, styles.waterPillMetric]}>
               <Ionicons name="water" size={13} color={COLORS.waterBlue} />
-              <Text style={styles.metricValue}>{waterLiters} L / cycle</Text>
+              <Text style={styles.metricValue}>
+                {isActive ? `Est. ${waterEst.waterLiters} L/d` : `${waterLiters || 55} L`}
+              </Text>
             </View>
           )}
         </View>

@@ -21,12 +21,15 @@ import StatusBadge from '../../components/common/StatusBadge';
 import AppButton from '../../components/common/AppButton';
 import ProgressIndicator from '../../components/common/ProgressIndicator';
 import { useAppliances } from '../../context/ApplianceContext';
+import { useSettings } from '../../context/SettingsContext';
+import { calculateApplianceEnergy, calculateApplianceWater } from '../../utils/calculations';
 
 const MODES = ['Eco-Saver', 'Standard', 'Turbo', 'Sleep', 'Vacation'];
 
 export default function ApplianceDetailsScreen({ route, navigation }) {
   const { applianceId } = route.params || {};
   const { appliances, toggleAppliancePower, editAppliance } = useAppliances();
+  const { settings } = useSettings();
 
   // Find target appliance from live persisted collection
   const targetAppliance =
@@ -51,6 +54,20 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
   };
 
   const isActive = Boolean(targetAppliance.isActive);
+
+  // Precision calculation engine integrations
+  const dailyEnergy = calculateApplianceEnergy(targetAppliance, {
+    period: 'day',
+    tariff: settings?.electricityTariff,
+  });
+  const monthlyEnergy = calculateApplianceEnergy(targetAppliance, {
+    period: 'month',
+    tariff: settings?.electricityTariff,
+  });
+  const dailyWater = calculateApplianceWater(targetAppliance, {
+    period: 'day',
+    tariff: settings?.waterTariff,
+  });
 
   return (
     <ScreenContainer>
@@ -90,10 +107,10 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
               />
             </View>
             <Text style={styles.heroDailyKWh}>
-              {targetAppliance.dailyKWh || (((targetAppliance.watts || 1000) * 4) / 1000).toFixed(1)} kWh / day
+              {isActive ? `Est. ${dailyEnergy.energyKwh} kWh / day` : '0.0 kWh (Standby)'}
             </Text>
             <Text style={styles.heroDailyHours}>
-              Active approx. {targetAppliance.operatingHours || 4} hrs/day
+              Active approx. {targetAppliance.operatingHours || 4} hrs/day • Est. ₹{dailyEnergy.cost}/day
             </Text>
           </View>
         </View>
@@ -195,13 +212,24 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
           </Text>
         </View>
 
-        {(targetAppliance.waterConsumption !== null && targetAppliance.waterConsumption !== undefined) && (
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>Daily Estimated Energy</Text>
+          <Text style={styles.specValue}>{dailyEnergy.energyKwh} kWh (₹{dailyEnergy.cost})</Text>
+        </View>
+        <View style={styles.specDivider} />
+
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>Monthly Projection</Text>
+          <Text style={styles.specValue}>{monthlyEnergy.energyKwh} kWh (₹{monthlyEnergy.cost})</Text>
+        </View>
+
+        {dailyWater.isWaterAppliance && (
           <>
             <View style={styles.specDivider} />
             <View style={styles.specRow}>
-              <Text style={styles.specLabel}>Water Consumption</Text>
+              <Text style={styles.specLabel}>Est. Water Consumption</Text>
               <Text style={[styles.specValue, { color: COLORS.waterBlue }]}>
-                {targetAppliance.waterConsumption} Liters / cycle
+                {dailyWater.waterLiters} Liters/day (₹{dailyWater.cost})
               </Text>
             </View>
           </>
