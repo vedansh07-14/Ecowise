@@ -221,64 +221,11 @@ class DailyTrackingEngine {
   }
 
   /**
-   * Seeds demo historical records for the past 14 days if storage is currently empty.
-   * Labeled honestly with source: 'recurring_pattern' and measurementType: 'estimated'.
+   * Under Zero Fake Data policy: Does not generate synthetic usage history.
+   * Only returns existing user-logged events.
    */
   async seedHistoricalDemoDataIfEmpty(appliances = [], settings = {}) {
-    const existing = await this.getAllUsageEvents();
-    if (existing.length > 0) {
-      return existing;
-    }
-
-    if (!appliances || appliances.length === 0) {
-      return [];
-    }
-
-    const past14Days = getPastDatesArray(14);
-    const seededEvents = [];
-
-    for (const dateStr of past14Days) {
-      for (const app of appliances) {
-        if (!app.isActive && Math.random() > 0.3) {
-          continue; // Inactive appliances only operate occasionally
-        }
-
-        let hours = app.operatingHours || 4;
-        let cycles = 0;
-
-        if (app.category === 'air_conditioner') {
-          // Slight daily variation in cooling hours
-          hours = Math.max(2, Math.min(10, Math.round(hours + (Math.sin(dateStr.charCodeAt(dateStr.length - 1)) * 1.5))));
-        } else if (app.category === 'washing_machine') {
-          // Operates every 2-3 days
-          const dayNum = parseInt(dateStr.split('-')[2], 10);
-          if (dayNum % 2 !== 0) continue;
-          cycles = 1;
-          hours = 1;
-        } else if (app.category === 'refrigerator') {
-          hours = 24; // 24h continuous
-        } else if (app.category === 'desert_cooler') {
-          hours = Math.max(4, Math.min(10, Math.round(hours + (Math.cos(dateStr.charCodeAt(dateStr.length - 1)) * 1.2))));
-        }
-
-        // Generate seeded entry
-        try {
-          const event = await this.recordDailyUsage({
-            applianceId: app.id,
-            date: dateStr,
-            operatingHours: hours,
-            cycles,
-            notes: 'Recurring baseline profile',
-            source: 'recurring_pattern',
-          });
-          seededEvents.push(event);
-        } catch (e) {
-          // Ignore individual seed error
-        }
-      }
-    }
-
-    return seededEvents;
+    return await this.getAllUsageEvents();
   }
 }
 

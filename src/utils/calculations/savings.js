@@ -10,8 +10,8 @@
  */
 
 import { validateNumericInput, getPeriodDays } from './validation';
-import { calculateElectricityCost, calculateAirConditionerEnergy } from './energy';
-import { calculateWaterCost } from './water';
+import { calculateElectricityCost, calculateAirConditionerEnergy, calculateApplianceEnergy } from './energy';
+import { calculateWaterCost, calculateApplianceWater } from './water';
 
 /**
  * AC Setpoint Temperature Optimization Savings
@@ -153,7 +153,7 @@ export function calculateStandbySavings(totalMonthlyBill, vampirePercentage = 0.
  * @returns {{ totalKwh: number, totalElectricityCost: number, totalWaterLiters: number, totalWaterCost: number, totalCombinedCost: number, activeAppliancesCount: number }}
  */
 export function calculateFleetResourceTotals(appliances = [], settings = {}, period = 'day') {
-  if (!Array.isArray(appliances)) {
+  if (!Array.isArray(appliances) || appliances.length === 0) {
     return {
       totalKwh: 0,
       totalElectricityCost: 0,
@@ -161,6 +161,11 @@ export function calculateFleetResourceTotals(appliances = [], settings = {}, per
       totalWaterCost: 0,
       totalCombinedCost: 0,
       activeAppliancesCount: 0,
+      calculableEnergyCount: 0,
+      calculableWaterCount: 0,
+      incompleteAppliancesCount: 0,
+      hasCalculableEnergy: false,
+      hasCalculableWater: false,
     };
   }
 
@@ -170,36 +175,35 @@ export function calculateFleetResourceTotals(appliances = [], settings = {}, per
   let totalKwh = 0;
   let totalWaterLiters = 0;
   let activeCount = 0;
+  let calculableEnergyCount = 0;
+  let calculableWaterCount = 0;
+  let incompleteCount = 0;
 
   for (const app of appliances) {
     if (app.isActive) {
       activeCount++;
-      const category = (app.category || '').toLowerCase();
-      const watts = app.powerRating ?? app.watts ?? 0;
-      const hours = app.operatingHours ?? app.dailyUsageHours ?? 0;
-      const periodMult = getPeriodDays(period);
+      const appEnergy = calculateApplianceEnergy(app, { period, tariff: electricityTariff });
+      const appWater = calculateApplianceWater(app, { period, tariff: waterTariff });
+      let isIncomplete = false;
 
-      // Energy
-      let appDailyKwh = 0;
-      if (category === 'refrigerator') {
-        appDailyKwh = (watts * hours * 0.45) / 1000;
-      } else if (category === 'air_conditioner') {
-        appDailyKwh = (watts * 0.65 * hours) / 1000;
+      if (appEnergy.available) {
+        totalKwh += appEnergy.energyKwh;
+        calculableEnergyCount++;
       } else {
-        appDailyKwh = (watts * hours) / 1000;
+        isIncomplete = true;
       }
-      totalKwh += appDailyKwh * periodMult;
 
-      // Water
-      const waterParam = app.waterConsumption ?? app.waterLiters ?? 0;
-      if (waterParam > 0) {
-        if (category === 'washing_machine') {
-          totalWaterLiters += waterParam * (hours > 0 ? Math.max(1, Math.round(hours)) : 1) * periodMult;
-        } else if (category === 'desert_cooler') {
-          totalWaterLiters += waterParam * hours * periodMult;
+      if (appWater.isWaterAppliance) {
+        if (appWater.available) {
+          totalWaterLiters += appWater.waterLiters;
+          calculableWaterCount++;
         } else {
-          totalWaterLiters += waterParam * periodMult;
+          isIncomplete = true;
         }
+      }
+
+      if (isIncomplete) {
+        incompleteCount++;
       }
     }
   }
@@ -215,30 +219,60 @@ export function calculateFleetResourceTotals(appliances = [], settings = {}, per
     totalWaterCost,
     totalCombinedCost,
     activeAppliancesCount: activeCount,
+    calculableEnergyCount,
+    calculableWaterCount,
+    incompleteAppliancesCount: incompleteCount,
+    hasCalculableEnergy: calculableEnergyCount > 0,
+    hasCalculableWater: calculableWaterCount > 0,
   };
 }
 
 /**
- * Aggregates estimated fleet-wide savings potential.
+ * Aggregates estimated fleet-wide savings potential based ONLY on actual appliances.
  */
 export function calculateFleetSavings(appliances = [], settings = {}) {
+  if (!Array.isArray(appliances) || appliances.length === 0) {
+    return {
+      monthlyExpenditure: 0,
+      totalPotentialSavingsRupees: 0,
+      annualProjectedSavingsRupees: 0,
+      hasCalculableSavings: false,
+      setpointSavings: { savedCost: 0 },
+      coldWash: { savedRupees: 0 },
+      standby: { estimatedVampireDrainCost: 0 },
+    };
+  }
+
+  const hasAC = appliances.some((a) => (a.category || '').toLowerCase() === 'air_conditioner' && a.isActive);
+  const hasWasher = appliances.some((a) => (a.category || '').toLowerCase() === 'washing_machine' && a.isActive);
+
   const monthlyTotals = calculateFleetResourceTotals(appliances, settings, 'month');
-  const setpointSavings = calculateACSetpointSavings({
-    tariff: settings.electricityTariff,
-    period: 'month',
-  });
-  const coldWash = calculateColdWashSavings({
-    tariff: settings.electricityTariff,
-  });
-  const standby = calculateStandbySavings(monthlyTotals.totalElectricityCost);
+
+  const setpointSavings = hasAC
+    ? calculateACSetpointSavings({
+        tariff: settings.electricityTariff,
+        period: 'month',
+      })
+    : { savedCost: 0, savedKwh: 0 };
+
+  const coldWash = hasWasher
+    ? calculateColdWashSavings({
+        tariff: settings.electricityTariff,
+      })
+    : { savedRupees: 0, savedKwh: 0 };
+
+  const standby = monthlyTotals.totalElectricityCost > 0
+    ? calculateStandbySavings(monthlyTotals.totalElectricityCost)
+    : { estimatedVampireDrainCost: 0, wastedKwh: 0 };
 
   const totalPotentialSavingsRupees = Math.round(
-    setpointSavings.savedCost + coldWash.savedRupees + standby.estimatedVampireDrainCost
+    (setpointSavings.savedCost || 0) + (coldWash.savedRupees || 0) + (standby.estimatedVampireDrainCost || 0)
   );
 
   return {
     monthlyExpenditure: monthlyTotals.totalCombinedCost,
-    totalPotentialSavingsRupees: totalPotentialSavingsRupees || Math.round(monthlyTotals.totalElectricityCost * 0.18),
+    totalPotentialSavingsRupees,
+    hasCalculableSavings: totalPotentialSavingsRupees > 0,
     setpointSavings,
     coldWash,
     standby,

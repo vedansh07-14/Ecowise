@@ -1,6 +1,7 @@
 import storageService from './storageService';
 import { STORAGE_KEYS, DEFAULT_SETTINGS } from './storageKeys';
 import { createSettingsModel } from './models';
+import onboardingService from '../onboarding/onboardingService';
 
 class SettingsStorage {
   async getSettings() {
@@ -20,12 +21,11 @@ class SettingsStorage {
   }
 
   async isOnboardingCompleted() {
-    const completed = await storageService.getItem(STORAGE_KEYS.ONBOARDING, false);
-    return Boolean(completed);
+    return await onboardingService.isOnboardingCompleted();
   }
 
   async setOnboardingCompleted(completed = true) {
-    await storageService.setItem(STORAGE_KEYS.ONBOARDING, Boolean(completed));
+    await onboardingService.setOnboardingCompleted(completed);
     await this.saveSettings({ hasCompletedOnboarding: Boolean(completed) });
     return true;
   }

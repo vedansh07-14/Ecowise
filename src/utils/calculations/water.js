@@ -179,7 +179,17 @@ export function calculateApplianceWater(appliance, options = {}) {
   const period = options.period || 'day';
   const tariff = options.tariff !== undefined ? options.tariff : 25.0;
   const category = (appliance.category || '').toLowerCase();
-  const waterParam = appliance.waterConsumption ?? appliance.waterLiters;
+  const waterParam =
+    appliance.waterConsumption !== undefined && appliance.waterConsumption !== null && appliance.waterConsumption !== ''
+      ? Number(appliance.waterConsumption)
+      : appliance.waterLiters !== undefined && appliance.waterLiters !== null && appliance.waterLiters !== ''
+      ? Number(appliance.waterLiters)
+      : appliance.waterPerCycle !== undefined && appliance.waterPerCycle !== null && appliance.waterPerCycle !== ''
+      ? Number(appliance.waterPerCycle)
+      : null;
+
+  const hours = appliance.operatingHours ?? appliance.dailyUsageHours ?? appliance.dailyOperatingHours ?? null;
+  const source = appliance.dataConfidence || 'USER_ENTERED';
 
   // Non-water appliances
   const waterCategories = [
@@ -190,70 +200,110 @@ export function calculateApplianceWater(appliance, options = {}) {
     'ro_purifier',
   ];
 
-  const hasWaterProperty = waterParam !== undefined && waterParam !== null && waterParam > 0;
-  const isWaterAppliance = waterCategories.includes(category) || hasWaterProperty;
+  const isWaterAppliance = waterCategories.includes(category) || (waterParam !== null && waterParam > 0);
 
   if (!isWaterAppliance || appliance.isActive === false) {
     return {
+      available: true,
       waterLiters: 0,
       cost: 0,
       period,
-      isWaterAppliance,
+      isWaterAppliance: false,
+      isEstimated: true,
+      formulaUsed: 'Non-water consuming appliance',
+      missingInputs: [],
+      source,
     };
   }
 
   let waterLiters = 0;
-  const hours = appliance.operatingHours ?? appliance.dailyUsageHours ?? 4;
+  let formulaUsed = 'Basic Water Consumption Formula';
+  let available = true;
+  const missingInputs = [];
 
   switch (category) {
-    case 'washing_machine':
-      waterLiters = calculateWashingMachineWater({
-        waterPerCycle: waterParam || 55,
-        cyclesPerDay: hours > 0 ? Math.max(1, Math.round(hours)) : 1,
-        period,
-      });
-      break;
+    case 'washing_machine': {
+      const cyclesPerWeek = appliance.cyclesPerWeek ?? null;
+      const cyclesPerDay = cyclesPerWeek !== null ? cyclesPerWeek / 7 : (hours !== null && hours > 0 ? hours : null);
 
-    case 'desert_cooler':
-      // Cooler uses 8 Liters per hour of operation
-      waterLiters = calculateDesertCoolerWater({
-        waterPerHour: waterParam || 8,
-        operatingHours: hours,
-        period,
-      });
-      break;
-
-    case 'dishwasher':
-      waterLiters = calculateDishwasherWater({
-        waterPerCycle: waterParam || 12,
-        cyclesPerDay: 1,
-        period,
-      });
-      break;
-
-    case 'water_purifier':
-    case 'ro_purifier': {
-      const roResult = calculateROWaterPurifier({
-        drinkingLitersPerDay: waterParam || 12,
-        recoveryRate: 0.25,
-        period,
-      });
-      waterLiters = roResult.totalWaterFeedLiters;
+      if (waterParam !== null && waterParam > 0 && cyclesPerDay !== null) {
+        waterLiters = calculateWashingMachineWater({
+          waterPerCycle: waterParam,
+          cyclesPerDay,
+          period,
+        });
+        formulaUsed = `Washing Machine Water (${waterParam} L/cycle × cycles)`;
+      } else {
+        available = false;
+        if (!waterParam) missingInputs.push('Water per Cycle (Liters)');
+        if (cyclesPerDay === null) missingInputs.push('Wash Cycles per Week/Day');
+        formulaUsed = 'Unavailable: Water per cycle and cycles required';
+      }
       break;
     }
 
-    default:
-      waterLiters = calculateBasicWater(waterParam, hours, period);
+    case 'desert_cooler': {
+      const waterPerHour =
+        appliance.waterLitersPerHour !== undefined && appliance.waterLitersPerHour !== null && appliance.waterLitersPerHour !== ''
+          ? Number(appliance.waterLitersPerHour)
+          : waterParam;
+
+      if (waterPerHour !== null && waterPerHour > 0 && hours !== null && hours > 0) {
+        waterLiters = calculateDesertCoolerWater({
+          waterPerHour,
+          operatingHours: hours,
+          period,
+        });
+        formulaUsed = `Evaporative Rate (${waterPerHour} L/hour × ${hours} hours)`;
+      } else {
+        available = false;
+        if (!waterPerHour) missingInputs.push('Water Consumption per Hour (L/hr)');
+        if (!hours) missingInputs.push('Daily Operating Hours');
+        formulaUsed = 'Unavailable: Evaporative water rate (L/hr) and operating hours required';
+      }
       break;
+    }
+
+    case 'dishwasher': {
+      if (waterParam !== null && waterParam > 0) {
+        waterLiters = calculateDishwasherWater({
+          waterPerCycle: waterParam,
+          cyclesPerDay: hours !== null && hours > 0 ? hours : 1,
+          period,
+        });
+        formulaUsed = `Dishwasher Water (${waterParam} L/cycle)`;
+      } else {
+        available = false;
+        missingInputs.push('Water per Cycle (Liters)');
+        formulaUsed = 'Unavailable: Water per cycle required';
+      }
+      break;
+    }
+
+    default: {
+      if (waterParam !== null && waterParam > 0 && hours !== null && hours > 0) {
+        waterLiters = calculateBasicWater(waterParam, hours, period);
+      } else {
+        available = false;
+        missingInputs.push('Water volume and usage required');
+        formulaUsed = 'Unavailable: Water volume and usage required';
+      }
+      break;
+    }
   }
 
-  const cost = calculateWaterCost(waterLiters, tariff);
+  const cost = available ? calculateWaterCost(waterLiters, tariff) : 0;
 
   return {
-    waterLiters,
+    available,
+    waterLiters: available ? waterLiters : 0,
     cost,
     period,
     isWaterAppliance: true,
+    isEstimated: true,
+    formulaUsed,
+    missingInputs,
+    source,
   };
 }
 

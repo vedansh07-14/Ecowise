@@ -7,6 +7,7 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -14,6 +15,7 @@ import {
   TYPOGRAPHY,
   SPACING,
   BORDER_RADIUS,
+  SHADOWS,
 } from '../../constants/theme';
 import ScreenContainer from '../../components/common/ScreenContainer';
 import AppHeader from '../../components/common/AppHeader';
@@ -39,18 +41,31 @@ export default function AddApplianceScreen({ navigation }) {
   // Input Pathway Mode: 'scan' | 'search' | 'manual'
   const [onboardingMode, setOnboardingMode] = useState('manual');
 
-  // Specifications State
+  // Specifications State (Zero Fake Data: Initialized empty, not prefilled with sample numbers)
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('Godrej');
   const [category, setCategory] = useState('air_conditioner');
   const [model, setModel] = useState('');
-  const [watts, setWatts] = useState('1250');
+  const [watts, setWatts] = useState('');
   const [waterLiters, setWaterLiters] = useState('');
-  const [starRating, setStarRating] = useState(5);
+  const [starRating, setStarRating] = useState(null);
   const [annualKwh, setAnnualKwh] = useState('');
+  const [purchaseYear, setPurchaseYear] = useState('');
   const [imageUri, setImageUri] = useState(null);
   const [powerRatingSource, setPowerRatingSource] = useState('manual_entry');
   const [specSource, setSpecSource] = useState({ type: 'manual' });
+
+  // Category-Specific Hardware Specs
+  const [kwhPerCycle, setKwhPerCycle] = useState('');
+  const [cycleDuration, setCycleDuration] = useState('');
+  const [washType, setWashType] = useState('front_load');
+  const [loadSizeKg, setLoadSizeKg] = useState('');
+  const [acType, setAcType] = useState('split');
+  const [isInverter, setIsInverter] = useState(true);
+  const [coolingCapacityTons, setCoolingCapacityTons] = useState('1.5');
+  const [refrigeratorType, setRefrigeratorType] = useState('frost_free');
+  const [tankCapacityLiters, setTankCapacityLiters] = useState('');
+  const [waterLitersPerHour, setWaterLitersPerHour] = useState('');
 
   // OCR state
   const [isScanning, setIsScanning] = useState(false);
@@ -62,17 +77,17 @@ export default function AddApplianceScreen({ navigation }) {
   const [catalogueQuery, setCatalogueQuery] = useState('');
   const [catalogueCategoryFilter, setCatalogueCategoryFilter] = useState('All');
   const [searchResults, setSearchResults] = useState(
-    APPLIANCE_CATALOGUE.slice(0, 5) // Show Godrej models upfront
+    APPLIANCE_CATALOGUE.slice(0, 5)
   );
 
-  // Step 2: Usage profile state
+  // Step 2: Usage profile state (Zero Fake Data: empty strings unless entered)
   const [room, setRoom] = useState('Living Room');
-  const [operatingHours, setOperatingHours] = useState('6');
+  const [operatingHours, setOperatingHours] = useState('');
+  const [operatingDaysPerMonth, setOperatingDaysPerMonth] = useState('30');
   const [acTargetTemp, setAcTargetTemp] = useState('24');
-  const [washCyclesPerWeek, setWashCyclesPerWeek] = useState('4');
+  const [washCyclesPerWeek, setWashCyclesPerWeek] = useState('');
   const [isColdWash, setIsColdWash] = useState(true);
   const [hasVentilation, setHasVentilation] = useState(true);
-  const [coolerOperatingHours, setCoolerOperatingHours] = useState('8');
 
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
@@ -95,17 +110,20 @@ export default function AddApplianceScreen({ navigation }) {
   const handleSelectCatalogueItem = (item) => {
     setName(item.name);
     setBrand(item.brand);
-    setModel(item.model);
+    setModel(item.model || '');
     setCategory(item.category);
-    setWatts(String(item.powerRating || 1000));
+    setWatts(item.powerRating ? String(item.powerRating) : '');
     setStarRating(item.starRating || 5);
     if (item.annualEnergyConsumption) {
       setAnnualKwh(String(item.annualEnergyConsumption));
     }
     if (item.waterConsumption) {
       setWaterLiters(String(item.waterConsumption));
-    } else {
-      setWaterLiters('');
+      if (item.category === 'washing_machine') {
+        setWaterLiters(String(item.waterConsumption));
+      } else if (item.category === 'desert_cooler') {
+        setWaterLitersPerHour(String(item.waterConsumption));
+      }
     }
     setPowerRatingSource('manufacturer_catalogue');
     setSpecSource({
@@ -115,8 +133,8 @@ export default function AddApplianceScreen({ navigation }) {
       model: item.model,
     });
     Alert.alert(
-      'Specifications Auto-Populated',
-      `Loaded verified ${item.brand} ${item.model} hardware specifications from official BEE database.`
+      'Verified Hardware Specifications Loaded',
+      `Loaded manufacturer specifications for ${item.brand} ${item.model}. You can now configure your actual usage habits.`
     );
   };
 
@@ -143,14 +161,13 @@ export default function AddApplianceScreen({ navigation }) {
       if (ocrResult.isNativeOcr && ocrResult.rawText) {
         applyParsedOcr(ocrResult.rawText);
       } else {
-        // Expo Go environment: native ML Kit is not compiled into Expo Go binary
         setIsScanning(false);
         Alert.alert(
           'Hardware Photo Captured',
-          'Photo saved to device storage.\n\nNote: On-device native Google ML Kit OCR requires a custom development build (npx expo run:android). In Expo Go, you can test verified sample Indian appliance labels or manually adjust recognized fields.',
+          'Photo saved to device storage.\n\nYou can manually enter your hardware rating plate specifications or verify against sample BEE labels.',
           [
             { text: 'Use Test Label', onPress: () => setShowSamplePicker(true) },
-            { text: 'Keep Photo & Enter Specs', style: 'cancel' },
+            { text: 'Enter Specs Manually', style: 'cancel' },
           ]
         );
       }
@@ -182,16 +199,13 @@ export default function AddApplianceScreen({ navigation }) {
       } else {
         setIsScanning(false);
         Alert.alert(
-          'Label Photo Selected',
-          'Photo linked to appliance.\n\nChoose a verified Indian BEE label preset below or enter specs directly.',
-          [
-            { text: 'Select Label Preset', onPress: () => setShowSamplePicker(true) },
-            { text: 'OK', style: 'cancel' },
-          ]
+          'Hardware Photo Attached',
+          'Image attached successfully. You can complete the specification fields manually.',
+          [{ text: 'OK' }]
         );
       }
     } catch (err) {
-      Alert.alert('Gallery Selection Failed', err.message);
+      Alert.alert('Selection Error', err.message || 'Failed to select image');
     } finally {
       setIsScanning(false);
       setOcrStatusMessage('');
@@ -224,7 +238,7 @@ export default function AddApplianceScreen({ navigation }) {
 
     Alert.alert(
       'Label Analyzed Successfully',
-      `Extracted: ${parsed.brand || ''} ${parsed.model || ''}\nPower Draw: ${parsed.powerRating || 'Unknown'} W\nStar Rating: ${parsed.starRating || 'N/A'} Stars\nConfidence Score: ${parsed.confidence.overallScore}%`
+      `Extracted: ${parsed.brand || ''} ${parsed.model || ''}\nPower Draw: ${parsed.powerRating || 'Unknown'} W\nStar Rating: ${parsed.starRating || 'N/A'} Stars`
     );
   };
 
@@ -236,9 +250,26 @@ export default function AddApplianceScreen({ navigation }) {
     if (!name.trim()) {
       newErrors.name = 'Please provide an appliance name (e.g. Master Bedroom AC)';
     }
-    if (!watts || isNaN(watts) || parseInt(watts, 10) <= 0) {
-      newErrors.watts = 'Please provide a valid rated wattage in Watts';
+
+    // Refrigerator can use annual kWh or Watts
+    if (category === 'refrigerator') {
+      const hasAnnual = annualKwh && !isNaN(annualKwh) && Number(annualKwh) > 0;
+      const hasPower = watts && !isNaN(watts) && Number(watts) > 0;
+      if (!hasAnnual && !hasPower) {
+        newErrors.watts = 'Provide either BEE Annual kWh or Compressor Rated Watts';
+      }
+    } else if (category === 'washing_machine') {
+      const hasKwhCycle = kwhPerCycle && !isNaN(kwhPerCycle) && Number(kwhPerCycle) > 0;
+      const hasPower = watts && !isNaN(watts) && Number(watts) > 0;
+      if (!hasKwhCycle && !hasPower) {
+        newErrors.watts = 'Provide either kWh per cycle or motor power rating';
+      }
+    } else {
+      if (!watts || isNaN(watts) || parseInt(watts, 10) <= 0) {
+        newErrors.watts = 'Please provide a valid rated wattage in Watts';
+      }
     }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -260,39 +291,70 @@ export default function AddApplianceScreen({ navigation }) {
           Object.keys(APPLIANCE_CATEGORIES).find((k) => APPLIANCE_CATEGORIES[k].id === category)
         ] || {};
 
-      let effectiveDailyHours = Number(operatingHours) || 4;
-      if (category === 'washing_machine') {
-        // Average wash cycle ~0.75h * washCyclesPerWeek / 7
-        effectiveDailyHours = Number(((Number(washCyclesPerWeek) || 4) * 0.75) / 7).toFixed(2);
-      } else if (category === 'desert_cooler') {
-        effectiveDailyHours = Number(coolerOperatingHours) || 8;
+      let effectiveDailyHours = null;
+      if (category === 'air_conditioner' || category === 'desert_cooler') {
+        effectiveDailyHours = operatingHours ? Number(operatingHours) : null;
+      } else if (category === 'washing_machine') {
+        const weeklyCycles = Number(washCyclesPerWeek) || 0;
+        const duration = Number(cycleDuration) || 0.75;
+        effectiveDailyHours = weeklyCycles > 0 ? Number(((weeklyCycles * duration) / 7).toFixed(2)) : null;
+      } else if (category === 'refrigerator') {
+        effectiveDailyHours = 24;
       }
 
       await addAppliance({
         name: name.trim(),
         brand,
-        model: model.trim() || 'Standard Model',
+        model: model.trim() || '',
         category,
         room,
-        powerRating: Number(watts),
-        operatingHours: Number(effectiveDailyHours),
+        powerRating: watts ? Number(watts) : null,
+        watts: watts ? Number(watts) : null,
+        operatingHours: effectiveDailyHours,
         waterConsumption: waterLiters ? Number(waterLiters) : null,
-        starRating,
+        starRating: starRating ? Number(starRating) : null,
         imageUri,
         icon: catObj.icon || 'cube-outline',
         mode: 'Eco-Saver',
         isActive: true,
         powerRatingSource,
         specSource,
+        dataConfidence: powerRatingSource === 'manufacturer_catalogue' ? 'MANUFACTURER_SPECIFICATION' : 'USER_ENTERED',
+
+        // Specific category fields
         annualEnergyConsumption: annualKwh ? Number(annualKwh) : null,
-        recommendedTemp: category === 'air_conditioner' ? `${acTargetTemp}°C` : null,
-        hasVentilation: category === 'refrigerator' ? hasVentilation : true,
-        isColdWash: category === 'washing_machine' ? isColdWash : false,
+        annualKwh: annualKwh ? Number(annualKwh) : null,
+        purchaseYear: purchaseYear ? Number(purchaseYear) : null,
+
+        // Washing Machine
+        kwhPerCycle: kwhPerCycle ? Number(kwhPerCycle) : null,
+        waterPerCycle: waterLiters ? Number(waterLiters) : null,
+        cyclesPerWeek: washCyclesPerWeek ? Number(washCyclesPerWeek) : null,
+        cycleDurationHours: cycleDuration ? Number(cycleDuration) : null,
+        loadSizeKg: loadSizeKg ? Number(loadSizeKg) : null,
+        washType,
+        isColdWash,
+
+        // AC
+        operatingDaysPerMonth: operatingDaysPerMonth ? Number(operatingDaysPerMonth) : 30,
+        acType,
+        isInverter,
+        coolingCapacity: coolingCapacityTons ? `${coolingCapacityTons} Ton` : null,
+        recommendedTemp: `${acTargetTemp}°C`,
+
+        // Refrigerator
+        refrigeratorType,
+        estimatedDutyCycle: 0.40,
+        hasVentilation,
+
+        // Desert Cooler
+        waterLitersPerHour: waterLitersPerHour ? Number(waterLitersPerHour) : null,
+        tankCapacityLiters: tankCapacityLiters ? Number(tankCapacityLiters) : null,
       });
 
       Alert.alert(
         'Appliance Added Successfully',
-        `${name} has been enrolled into your EcoWise smart energy & water monitoring fleet.`,
+        `${name} has been enrolled into your fleet with verified user specifications.`,
         [{ text: 'View Fleet', onPress: () => navigation.goBack() }]
       );
     } catch (err) {
@@ -304,29 +366,7 @@ export default function AddApplianceScreen({ navigation }) {
 
   const isWaterAppliance =
     category === 'washing_machine' ||
-    category === 'desert_cooler' ||
-    category === 'dishwasher' ||
-    category === 'ro_purifier';
-
-  // Instant calculation preview for Step 2
-  const previewWatts = Number(watts) || 1000;
-  const previewHours =
-    category === 'washing_machine'
-      ? ((Number(washCyclesPerWeek) || 4) * 0.75) / 7
-      : category === 'desert_cooler'
-      ? Number(coolerOperatingHours) || 8
-      : Number(operatingHours) || 6;
-  const previewDailyKwh = calculateDailyEnergy(previewWatts, previewHours);
-  const previewMonthlyKwh = (previewDailyKwh * 30).toFixed(1);
-  const tariff = settings?.electricityTariff || 8.5;
-  const previewMonthlyCost = (calculateEnergyCost(previewDailyKwh, tariff) * 30).toFixed(0);
-
-  const previewWaterRate = Number(waterLiters) || 0;
-  const previewDailyWater =
-    category === 'washing_machine'
-      ? calculateDailyWater(previewWaterRate, (Number(washCyclesPerWeek) || 4) / 7)
-      : calculateDailyWater(previewWaterRate, previewHours);
-  const previewMonthlyWater = (previewDailyWater * 30).toFixed(0);
+    category === 'desert_cooler';
 
   return (
     <ScreenContainer>
@@ -498,7 +538,7 @@ export default function AddApplianceScreen({ navigation }) {
                   </View>
                 )}
 
-                {/* Sample Label Picker for Testing & Demonstration */}
+                {/* Sample Label Picker for Testing */}
                 <Pressable
                   onPress={() => setShowSamplePicker(!showSamplePicker)}
                   style={styles.sampleToggleBtn}
@@ -550,10 +590,9 @@ export default function AddApplianceScreen({ navigation }) {
                   onChangeText={handleCatalogueSearch}
                   placeholder="e.g. Godrej Eon, Daikin FTKM, Symphony"
                   leftIcon="search-outline"
-                  helperText="Prioritizes official BEE verified models & Godrej appliances"
+                  helperText="Search official BEE verified models & Godrej appliances"
                 />
 
-                {/* Category Quick Filter */}
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -585,7 +624,6 @@ export default function AddApplianceScreen({ navigation }) {
                   )}
                 </ScrollView>
 
-                {/* Results List */}
                 <View style={styles.resultsList}>
                   {searchResults.map((item) => (
                     <Pressable
@@ -621,34 +659,20 @@ export default function AddApplianceScreen({ navigation }) {
               </View>
             )}
 
-            {/* SOURCE BADGE */}
-            <View style={styles.sourceBadgeWrap}>
-              <Ionicons
-                name={
-                  powerRatingSource === 'ocr_confirmed'
-                    ? 'scan-circle'
-                    : powerRatingSource === 'manufacturer_catalogue'
-                    ? 'shield-checkmark'
-                    : 'pencil'
-                }
-                size={16}
-                color={
-                  powerRatingSource === 'ocr_confirmed'
-                    ? COLORS.solarAmberVibrant
-                    : powerRatingSource === 'manufacturer_catalogue'
-                    ? COLORS.primaryGreen
-                    : COLORS.forestDeep
-                }
-              />
-              <Text style={styles.sourceBadgeLabel}>
-                Specification Source:{' '}
-                <Text style={styles.sourceBadgeValue}>
-                  {powerRatingSource === 'ocr_confirmed'
-                    ? `OCR Camera Recognition ${ocrConfidence ? `(${ocrConfidence.overallScore}% Conf)` : ''}`
-                    : powerRatingSource === 'manufacturer_catalogue'
-                    ? 'Verified Manufacturer Catalogue (BEE Standard)'
-                    : 'Manual Hardware Entry'}
-                </Text>
+            {/* RATING PLATE LOCATION GUIDE (Helpful tip) */}
+            <View style={[styles.ratingPlateGuideCard, SHADOWS.card]}>
+              <View style={styles.ratingPlateHeader}>
+                <Ionicons name="information-circle-outline" size={20} color={COLORS.forestMid} />
+                <Text style={styles.ratingPlateTitle}>Where to Find Your Rating Plate</Text>
+              </View>
+              <Text style={styles.ratingPlateText}>
+                {category === 'refrigerator'
+                  ? '• Refrigerator: Look on the inside wall of the fresh food compartment, or on the rear metal service panel.'
+                  : category === 'air_conditioner'
+                  ? '• Air Conditioner: Stamped on the bottom/right edge of your indoor wall unit, or the outdoor compressor nameplate.'
+                  : category === 'washing_machine'
+                  ? '• Washing Machine: Inside the door opening rim (front load), under the top lid lip, or on the rear panel.'
+                  : '• Desert Cooler: Look near the water filling inlet or on the rear motor casing shroud.'}
               </Text>
             </View>
 
@@ -672,49 +696,21 @@ export default function AddApplianceScreen({ navigation }) {
               errorText={errors.name}
             />
 
-            {/* Brand Selection */}
-            <Text style={styles.groupLabel}>Manufacturer Brand</Text>
-            <View style={styles.pillsWrap}>
-              {['Godrej', ...COMMON_BRANDS.filter((b) => b !== 'Godrej')].slice(0, 8).map((b) => {
-                const isSelected = brand === b;
-                return (
-                  <Pressable
-                    key={b}
-                    onPress={() => setBrand(b)}
-                    style={[
-                      styles.brandPill,
-                      isSelected && styles.brandPillActive,
-                      b === 'Godrej' && styles.godrejPill,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.brandPillText,
-                        isSelected && styles.brandPillTextActive,
-                        b === 'Godrej' && styles.godrejPillText,
-                      ]}
-                    >
-                      {b} {b === 'Godrej' ? '★' : ''}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
             {/* Category Selection */}
             <Text style={styles.groupLabel}>Appliance Category</Text>
             <View style={styles.pillsWrap}>
-              {Object.values(APPLIANCE_CATEGORIES).map((cat) => {
+              {[
+                { id: 'refrigerator', shortName: 'Refrigerator', icon: 'cube-outline' },
+                { id: 'air_conditioner', shortName: 'Air Conditioner', icon: 'snow-outline' },
+                { id: 'washing_machine', shortName: 'Washing Machine', icon: 'water-outline' },
+                { id: 'desert_cooler', shortName: 'Desert Cooler', icon: 'swap-horizontal-outline' },
+              ].map((cat) => {
                 const isSelected = category === cat.id;
                 return (
                   <Pressable
                     key={cat.id}
                     onPress={() => {
                       setCategory(cat.id);
-                      setWatts(String(cat.defaultWatts));
-                      if (cat.defaultWaterLiters) {
-                        setWaterLiters(String(cat.defaultWaterLiters));
-                      }
                     }}
                     style={[
                       styles.catPill,
@@ -740,74 +736,293 @@ export default function AddApplianceScreen({ navigation }) {
               })}
             </View>
 
+            {/* Brand Selection */}
+            <Text style={styles.groupLabel}>Manufacturer Brand</Text>
+            <View style={styles.pillsWrap}>
+              {['Godrej', 'LG', 'Samsung', 'Voltas', 'Symphony', 'Whirlpool', 'Other'].map((b) => {
+                const isSelected = brand === b;
+                return (
+                  <Pressable
+                    key={b}
+                    onPress={() => setBrand(b)}
+                    style={[
+                      styles.brandPill,
+                      isSelected && styles.brandPillActive,
+                      b === 'Godrej' && styles.godrejPill,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.brandPillText,
+                        isSelected && styles.brandPillTextActive,
+                        b === 'Godrej' && styles.godrejPillText,
+                      ]}
+                    >
+                      {b} {b === 'Godrej' ? '★' : ''}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Model & Purchase Year */}
+            <View style={styles.twoColRow}>
+              <View style={styles.colHalf}>
+                <CustomTextInput
+                  label="Model Number (Optional)"
+                  value={model}
+                  onChangeText={setModel}
+                  placeholder="e.g. GIC 18TTC3"
+                />
+              </View>
+              <View style={styles.colHalf}>
+                <CustomTextInput
+                  label="Purchase Year (Optional)"
+                  value={purchaseYear}
+                  onChangeText={setPurchaseYear}
+                  placeholder="e.g. 2023"
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
             {/* BEE Star Rating */}
             <Text style={styles.groupLabel}>BEE Energy Star Rating</Text>
+            <Text style={styles.groupSubLabel}>Official BEE star label (1 to 5 stars, optional)</Text>
             <View style={styles.starsRow}>
               {[1, 2, 3, 4, 5].map((star) => (
                 <Pressable
                   key={star}
-                  onPress={() => setStarRating(star)}
+                  onPress={() => setStarRating(starRating === star ? null : star)}
                   style={styles.starTouch}
                 >
                   <Ionicons
-                    name={star <= starRating ? 'star' : 'star-outline'}
+                    name={starRating && star <= starRating ? 'star' : 'star-outline'}
                     size={26}
-                    color={star <= starRating ? COLORS.solarAmberVibrant : COLORS.borderLight}
+                    color={starRating && star <= starRating ? COLORS.solarAmberVibrant : COLORS.borderLight}
                   />
                 </Pressable>
               ))}
-              <Text style={styles.starsCountText}>{starRating} Star Energy Tier</Text>
+              <Text style={styles.starsCountText}>
+                {starRating ? `${starRating} Star Rating` : 'Not Specified'}
+              </Text>
             </View>
 
-            {/* Power Metric */}
-            <CustomTextInput
-              label="Operating Power Draw"
-              value={watts}
-              onChangeText={(text) => {
-                setWatts(text);
-                setErrors((prev) => ({ ...prev, watts: undefined }));
-              }}
-              placeholder="e.g. 1250"
-              keyboardType="numeric"
-              leftIcon="flash-outline"
-              suffix="Watts"
-              helperText="Active wattage draw used for hourly kWh calculation"
-              errorText={errors.watts}
-            />
+            {/* CATEGORY SPECIFIC FIELDS */}
 
-            {/* Optional Annual Energy Consumption (from BEE Label) */}
-            <CustomTextInput
-              label="Annual Energy Consumption (BEE Tag)"
-              value={annualKwh}
-              onChangeText={setAnnualKwh}
-              placeholder="e.g. 202"
-              keyboardType="numeric"
-              leftIcon="speedometer-outline"
-              suffix="kWh / year"
-              helperText="Direct from Bureau of Energy Efficiency star rating tag"
-            />
+            {/* REFRIGERATOR SPECIFIC */}
+            {category === 'refrigerator' && (
+              <View style={styles.categorySpecsBox}>
+                <Text style={styles.catSpecTitle}>Refrigerator Technical Specifications</Text>
 
-            {/* Conditional Water Metric */}
-            {isWaterAppliance && (
-              <CustomTextInput
-                label="Water Consumption"
-                value={waterLiters}
-                onChangeText={setWaterLiters}
-                placeholder="e.g. 72"
-                keyboardType="numeric"
-                leftIcon="water-outline"
-                suffix={category === 'washing_machine' ? 'L / cycle' : 'L / hour'}
-                helperText={
-                  category === 'washing_machine'
-                    ? 'Total water per standard wash cycle'
-                    : 'Evaporative water draw per operating hour'
-                }
-              />
+                <CustomTextInput
+                  label="Annual Electricity Consumption (Preferred)"
+                  value={annualKwh}
+                  onChangeText={setAnnualKwh}
+                  placeholder="e.g. 210"
+                  keyboardType="numeric"
+                  suffix="kWh / year"
+                  helperText="From the Bureau of Energy Efficiency star rating tag"
+                />
+
+                <CustomTextInput
+                  label="Compressor Rated Power (If annual kWh unknown)"
+                  value={watts}
+                  onChangeText={(text) => {
+                    setWatts(text);
+                    setErrors((prev) => ({ ...prev, watts: undefined }));
+                  }}
+                  placeholder="e.g. 150"
+                  keyboardType="numeric"
+                  suffix="Watts (W)"
+                  helperText="Rated wattage from rear metal plate"
+                  errorText={errors.watts}
+                />
+
+                <Text style={styles.subGroupLabel}>Cooling Technology</Text>
+                <View style={styles.pillsWrap}>
+                  {[
+                    { id: 'frost_free', label: 'Frost-Free (Auto Defrost)' },
+                    { id: 'direct_cool', label: 'Direct Cool (Single Door)' },
+                  ].map((item) => (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => setRefrigeratorType(item.id)}
+                      style={[styles.smallPill, refrigeratorType === item.id && styles.smallPillActive]}
+                    >
+                      <Text style={[styles.smallPillText, refrigeratorType === item.id && styles.smallPillTextActive]}>
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <View style={styles.dutyCycleNotice}>
+                  <Ionicons name="information-circle-outline" size={15} color={COLORS.forestMid} />
+                  <Text style={styles.dutyCycleText}>
+                    EcoWise estimates refrigerator power using your BEE annual tag, or a disclosed 40% compressor duty-cycle model. Rated power is never multiplied continuously by 24h.
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {/* AIR CONDITIONER SPECIFIC */}
+            {category === 'air_conditioner' && (
+              <View style={styles.categorySpecsBox}>
+                <Text style={styles.catSpecTitle}>Air Conditioner Technical Specifications</Text>
+
+                <CustomTextInput
+                  label="Rated Power Consumption"
+                  value={watts}
+                  onChangeText={(text) => {
+                    setWatts(text);
+                    setErrors((prev) => ({ ...prev, watts: undefined }));
+                  }}
+                  placeholder="e.g. 1400"
+                  keyboardType="numeric"
+                  suffix="Watts (W)"
+                  helperText="Full cooling load power draw in Watts"
+                  errorText={errors.watts}
+                />
+
+                <Text style={styles.subGroupLabel}>Compressor Type</Text>
+                <View style={styles.pillsWrap}>
+                  {[
+                    { label: 'Inverter (Variable Speed)', val: true },
+                    { label: 'Non-Inverter (Fixed Speed)', val: false },
+                  ].map((item) => (
+                    <Pressable
+                      key={item.label}
+                      onPress={() => setIsInverter(item.val)}
+                      style={[styles.smallPill, isInverter === item.val && styles.smallPillActive]}
+                    >
+                      <Text style={[styles.smallPillText, isInverter === item.val && styles.smallPillTextActive]}>
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <Text style={styles.subGroupLabel}>Capacity</Text>
+                <View style={styles.pillsWrap}>
+                  {['1.0', '1.5', '2.0'].map((ton) => (
+                    <Pressable
+                      key={ton}
+                      onPress={() => setCoolingCapacityTons(ton)}
+                      style={[styles.smallPill, coolingCapacityTons === ton && styles.smallPillActive]}
+                    >
+                      <Text style={[styles.smallPillText, coolingCapacityTons === ton && styles.smallPillTextActive]}>
+                        {ton} Ton
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* WASHING MACHINE SPECIFIC */}
+            {category === 'washing_machine' && (
+              <View style={styles.categorySpecsBox}>
+                <Text style={styles.catSpecTitle}>Washing Machine Technical Specifications</Text>
+
+                <CustomTextInput
+                  label="Electricity Consumed per Cycle (If known)"
+                  value={kwhPerCycle}
+                  onChangeText={setKwhPerCycle}
+                  placeholder="e.g. 0.85"
+                  keyboardType="numeric"
+                  suffix="kWh / cycle"
+                  helperText="Energy per normal cotton wash cycle"
+                />
+
+                <CustomTextInput
+                  label="Or Motor Power Rating"
+                  value={watts}
+                  onChangeText={(text) => {
+                    setWatts(text);
+                    setErrors((prev) => ({ ...prev, watts: undefined }));
+                  }}
+                  placeholder="e.g. 450"
+                  keyboardType="numeric"
+                  suffix="Watts (W)"
+                  helperText="Used if kWh per cycle is unavailable"
+                  errorText={errors.watts}
+                />
+
+                <CustomTextInput
+                  label="Water Consumed per Cycle"
+                  value={waterLiters}
+                  onChangeText={setWaterLiters}
+                  placeholder="e.g. 55"
+                  keyboardType="numeric"
+                  suffix="Litres / cycle"
+                  helperText="Normal wash volume in Litres"
+                />
+
+                <Text style={styles.subGroupLabel}>Machine Architecture</Text>
+                <View style={styles.pillsWrap}>
+                  {[
+                    { id: 'front_load', label: 'Front Load (40-60L)' },
+                    { id: 'top_load', label: 'Top Load (70-95L)' },
+                    { id: 'semi_auto', label: 'Semi-Automatic' },
+                  ].map((item) => (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => setWashType(item.id)}
+                      style={[styles.smallPill, washType === item.id && styles.smallPillActive]}
+                    >
+                      <Text style={[styles.smallPillText, washType === item.id && styles.smallPillTextActive]}>
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* DESERT AIR COOLER SPECIFIC */}
+            {category === 'desert_cooler' && (
+              <View style={styles.categorySpecsBox}>
+                <Text style={styles.catSpecTitle}>Desert Air Cooler Specifications</Text>
+
+                <CustomTextInput
+                  label="Total Rated Power (Fan + Pump)"
+                  value={watts}
+                  onChangeText={(text) => {
+                    setWatts(text);
+                    setErrors((prev) => ({ ...prev, watts: undefined }));
+                  }}
+                  placeholder="e.g. 190"
+                  keyboardType="numeric"
+                  suffix="Watts (W)"
+                  helperText="Total power draw of axial fan motor and submersible pump"
+                  errorText={errors.watts}
+                />
+
+                <CustomTextInput
+                  label="Water Consumption Rate (Optional)"
+                  value={waterLitersPerHour}
+                  onChangeText={setWaterLitersPerHour}
+                  placeholder="e.g. 8"
+                  keyboardType="numeric"
+                  suffix="Litres / hour"
+                  helperText="If unknown, leave empty. Water tracking will be marked as unavailable without inventing fake rates."
+                />
+
+                <CustomTextInput
+                  label="Water Tank Capacity (Optional)"
+                  value={tankCapacityLiters}
+                  onChangeText={setTankCapacityLiters}
+                  placeholder="e.g. 50"
+                  keyboardType="numeric"
+                  suffix="Litres (L)"
+                />
+              </View>
             )}
 
             {/* Proceed to Step 2 Button */}
             <AppButton
-              title="Next: Configure Usage Profile →"
+              title="Next: Configure Operating Usage →"
               onPress={handleProceedToUsage}
               style={{ marginTop: SPACING.md, marginBottom: SPACING.xl }}
             />
@@ -853,7 +1068,7 @@ export default function AddApplianceScreen({ navigation }) {
               <View style={styles.usageCard}>
                 <View style={styles.usageCardHeader}>
                   <Ionicons name="snow-outline" size={20} color={COLORS.primaryGreen} />
-                  <Text style={styles.usageCardTitle}>Air Conditioner Usage Profile</Text>
+                  <Text style={styles.usageCardTitle}>Air Conditioner Usage Habits</Text>
                 </View>
 
                 <CustomTextInput
@@ -862,9 +1077,17 @@ export default function AddApplianceScreen({ navigation }) {
                   onChangeText={setOperatingHours}
                   placeholder="e.g. 8"
                   keyboardType="numeric"
-                  leftIcon="time-outline"
                   suffix="hours / day"
-                  helperText="Typical active cooling duration"
+                  helperText="Actual daily runtime. Do not assume fixed hours."
+                />
+
+                <CustomTextInput
+                  label="Operating Days per Month"
+                  value={operatingDaysPerMonth}
+                  onChangeText={setOperatingDaysPerMonth}
+                  placeholder="e.g. 30"
+                  keyboardType="numeric"
+                  suffix="days / month"
                 />
 
                 <CustomTextInput
@@ -873,10 +1096,54 @@ export default function AddApplianceScreen({ navigation }) {
                   onChangeText={setAcTargetTemp}
                   placeholder="e.g. 24"
                   keyboardType="numeric"
-                  leftIcon="thermometer-outline"
                   suffix="°C"
-                  helperText="BEE recommends 24°C. Each 1°C increase saves ~6% electricity."
+                  helperText="BEE recommends 24°C standard."
                 />
+              </View>
+            )}
+
+            {category === 'washing_machine' && (
+              <View style={styles.usageCard}>
+                <View style={styles.usageCardHeader}>
+                  <Ionicons name="water-outline" size={20} color={COLORS.primaryGreen} />
+                  <Text style={styles.usageCardTitle}>Washing Machine Usage Habits</Text>
+                </View>
+
+                <CustomTextInput
+                  label="Average Wash Cycles per Week"
+                  value={washCyclesPerWeek}
+                  onChangeText={setWashCyclesPerWeek}
+                  placeholder="e.g. 4"
+                  keyboardType="numeric"
+                  suffix="cycles / week"
+                  helperText="Actual laundry frequency. Do not assume fixed cycles."
+                />
+
+                <CustomTextInput
+                  label="Average Cycle Duration (Optional)"
+                  value={cycleDuration}
+                  onChangeText={setCycleDuration}
+                  placeholder="e.g. 1.0"
+                  keyboardType="numeric"
+                  suffix="hours / cycle"
+                />
+
+                <Pressable
+                  onPress={() => setIsColdWash(!isColdWash)}
+                  style={styles.toggleRow}
+                >
+                  <View style={{ flex: 1, marginRight: SPACING.md }}>
+                    <Text style={styles.toggleLabel}>Cold Water Wash Program</Text>
+                    <Text style={styles.toggleSub}>
+                      Avoids internal heating element load, saving up to 80% electricity per load.
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={isColdWash ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={24}
+                    color={isColdWash ? COLORS.primaryGreen : COLORS.textMuted}
+                  />
+                </Pressable>
               </View>
             )}
 
@@ -898,46 +1165,9 @@ export default function AddApplianceScreen({ navigation }) {
                     </Text>
                   </View>
                   <Ionicons
-                    name={hasVentilation ? 'checkbox' : 'square-outline'}
+                    name={hasVentilation ? 'checkmark-circle' : 'ellipse-outline'}
                     size={24}
-                    color={hasVentilation ? COLORS.primaryGreen : COLORS.borderLight}
-                  />
-                </Pressable>
-              </View>
-            )}
-
-            {category === 'washing_machine' && (
-              <View style={styles.usageCard}>
-                <View style={styles.usageCardHeader}>
-                  <Ionicons name="water-outline" size={20} color={COLORS.primaryGreen} />
-                  <Text style={styles.usageCardTitle}>Washing Machine Usage Habits</Text>
-                </View>
-
-                <CustomTextInput
-                  label="Weekly Wash Cycles"
-                  value={washCyclesPerWeek}
-                  onChangeText={setWashCyclesPerWeek}
-                  placeholder="e.g. 4"
-                  keyboardType="numeric"
-                  leftIcon="repeat-outline"
-                  suffix="cycles / week"
-                  helperText="How often full loads are operated per week"
-                />
-
-                <Pressable
-                  onPress={() => setIsColdWash(!isColdWash)}
-                  style={styles.toggleRow}
-                >
-                  <View style={{ flex: 1, marginRight: SPACING.md }}>
-                    <Text style={styles.toggleLabel}>Eco Cold Wash Default</Text>
-                    <Text style={styles.toggleSub}>
-                      Washing with 20°C-30°C cold water saves up to 85% heating electricity.
-                    </Text>
-                  </View>
-                  <Ionicons
-                    name={isColdWash ? 'checkbox' : 'square-outline'}
-                    size={24}
-                    color={isColdWash ? COLORS.primaryGreen : COLORS.borderLight}
+                    color={hasVentilation ? COLORS.primaryGreen : COLORS.textMuted}
                   />
                 </Pressable>
               </View>
@@ -946,99 +1176,37 @@ export default function AddApplianceScreen({ navigation }) {
             {category === 'desert_cooler' && (
               <View style={styles.usageCard}>
                 <View style={styles.usageCardHeader}>
-                  <Ionicons name="funnel-outline" size={20} color={COLORS.primaryGreen} />
-                  <Text style={styles.usageCardTitle}>Desert Air Cooler Profile</Text>
+                  <Ionicons name="swap-horizontal-outline" size={20} color={COLORS.primaryGreen} />
+                  <Text style={styles.usageCardTitle}>Desert Cooler Usage Habits</Text>
                 </View>
 
                 <CustomTextInput
-                  label="Daily Cooling Hours"
-                  value={coolerOperatingHours}
-                  onChangeText={setCoolerOperatingHours}
+                  label="Daily Operating Hours"
+                  value={operatingHours}
+                  onChangeText={setOperatingHours}
                   placeholder="e.g. 8"
                   keyboardType="numeric"
-                  leftIcon="time-outline"
                   suffix="hours / day"
-                  helperText="Operating duration with pump and fan active"
+                />
+
+                <CustomTextInput
+                  label="Operating Days per Month"
+                  value={operatingDaysPerMonth}
+                  onChangeText={setOperatingDaysPerMonth}
+                  placeholder="e.g. 30"
+                  keyboardType="numeric"
+                  suffix="days / month"
                 />
               </View>
             )}
 
-            {/* Generic Operating Hours for other categories */}
-            {category !== 'air_conditioner' &&
-              category !== 'washing_machine' &&
-              category !== 'desert_cooler' &&
-              category !== 'refrigerator' && (
-                <CustomTextInput
-                  label="Estimated Daily Usage"
-                  value={operatingHours}
-                  onChangeText={setOperatingHours}
-                  placeholder="e.g. 3"
-                  keyboardType="numeric"
-                  leftIcon="time-outline"
-                  suffix="hours / day"
-                  helperText="Estimated daily operating duration"
-                />
-              )}
-
-            {/* LIVE RESOURCE PROJECTION CARD */}
-            <View style={styles.projectionCard}>
-              <View style={styles.projectionHeader}>
-                <Ionicons name="calculator-outline" size={18} color={COLORS.primaryGreen} />
-                <Text style={styles.projectionTitle}>Automatic Consumption Forecast</Text>
-              </View>
-
-              <View style={styles.projectionGrid}>
-                <View style={styles.projectionMetric}>
-                  <Text style={styles.projectionVal}>{previewDailyKwh} kWh</Text>
-                  <Text style={styles.projectionSub}>Daily Energy</Text>
-                </View>
-
-                <View style={styles.projectionMetric}>
-                  <Text style={styles.projectionVal}>{previewMonthlyKwh} kWh</Text>
-                  <Text style={styles.projectionSub}>Monthly Draw</Text>
-                </View>
-
-                <View style={styles.projectionMetric}>
-                  <Text style={[styles.projectionVal, { color: COLORS.primaryGreen }]}>
-                    ₹{previewMonthlyCost}
-                  </Text>
-                  <Text style={styles.projectionSub}>Est. Cost / mo</Text>
-                </View>
-              </View>
-
-              {isWaterAppliance && (
-                <View style={[styles.projectionGrid, { marginTop: SPACING.sm }]}>
-                  <View style={styles.projectionMetric}>
-                    <Text style={[styles.projectionVal, { color: COLORS.waterBlue }]}>
-                      {previewDailyWater} L
-                    </Text>
-                    <Text style={styles.projectionSub}>Daily Water</Text>
-                  </View>
-                  <View style={styles.projectionMetric}>
-                    <Text style={[styles.projectionVal, { color: COLORS.waterBlue }]}>
-                      {previewMonthlyWater} L
-                    </Text>
-                    <Text style={styles.projectionSub}>Monthly Volume</Text>
-                  </View>
-                </View>
-              )}
-            </View>
-
-            {/* BUTTON ROW */}
-            <View style={styles.buttonRow}>
-              <AppButton
-                title="← Back to Specs"
-                variant="outline"
-                onPress={() => setStep('specs')}
-                style={{ flex: 1, marginRight: SPACING.sm }}
-              />
-              <AppButton
-                title={isSaving ? 'Enrolling...' : 'Save Appliance'}
-                loading={isSaving}
-                onPress={handleSaveAppliance}
-                style={{ flex: 1.5 }}
-              />
-            </View>
+            {/* Save Button */}
+            <AppButton
+              title={isSaving ? 'Enrolling Appliance...' : 'Save Appliance to Fleet'}
+              onPress={handleSaveAppliance}
+              disabled={isSaving}
+              style={{ marginTop: SPACING.lg, marginBottom: SPACING.xl }}
+            />
           </View>
         )}
       </ScrollView>
@@ -1048,39 +1216,39 @@ export default function AddApplianceScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   scrollContent: {
-    paddingBottom: 40,
+    padding: SPACING.md,
+    paddingBottom: SPACING.xxl,
   },
   stepperContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: SPACING.lg,
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: SPACING.sm,
   },
   stepItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: SPACING.xs,
+    opacity: 0.5,
   },
-  stepItemActive: {},
+  stepItemActive: {
+    opacity: 1,
+  },
   stepBadge: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: COLORS.surfaceLight,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    backgroundColor: COLORS.borderLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 6,
   },
   stepBadgeActive: {
     backgroundColor: COLORS.primaryGreen,
-    borderColor: COLORS.primaryGreen,
   },
   stepBadgeText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: TYPOGRAPHY.weights.bold,
     color: COLORS.textMuted,
   },
   stepBadgeTextActive: {
@@ -1088,65 +1256,60 @@ const styles = StyleSheet.create({
   },
   stepLabel: {
     fontSize: 13,
+    fontWeight: TYPOGRAPHY.weights.semiBold,
     color: COLORS.textMuted,
-    fontWeight: '500',
   },
   stepLabelActive: {
     color: COLORS.forestDeep,
-    fontWeight: '700',
+    fontWeight: TYPOGRAPHY.weights.bold,
   },
   stepConnector: {
-    width: 40,
+    width: 30,
     height: 2,
     backgroundColor: COLORS.borderLight,
-    marginHorizontal: SPACING.sm,
+    marginHorizontal: 12,
   },
   sectionHeading: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.forestDeep,
-    marginBottom: SPACING.xs,
+    fontSize: TYPOGRAPHY.sizes.sm + 1,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
   },
   methodSelector: {
     flexDirection: 'row',
-    backgroundColor: COLORS.surfaceLight,
+    backgroundColor: COLORS.borderLight,
     borderRadius: BORDER_RADIUS.md,
     padding: 3,
     marginBottom: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
   },
   methodTab: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: BORDER_RADIUS.sm,
+    paddingVertical: 8,
+    borderRadius: BORDER_RADIUS.md - 2,
+    gap: 6,
   },
   methodTabActive: {
-    backgroundColor: COLORS.surfaceCard,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    backgroundColor: COLORS.cardBg,
+    ...SHADOWS.card,
   },
   methodTabText: {
-    marginLeft: 6,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: TYPOGRAPHY.weights.medium,
     color: COLORS.textMuted,
   },
   methodTabTextActive: {
-    color: COLORS.forestDeep,
-    fontWeight: '700',
+    color: COLORS.primaryGreen,
+    fontWeight: TYPOGRAPHY.weights.bold,
   },
   scanCard: {
-    backgroundColor: COLORS.surfaceCard,
-    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.lg,
     padding: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.borderSubtle,
     marginBottom: SPACING.md,
   },
   scanHeader: {
@@ -1155,27 +1318,29 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   scanTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.forestDeep,
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
   },
   scanSubtitle: {
-    fontSize: 11,
-    color: COLORS.textMuted,
+    fontSize: TYPOGRAPHY.sizes.xs,
+    color: COLORS.textTertiary,
     marginTop: 2,
   },
   scanningBox: {
-    alignItems: 'center',
     paddingVertical: SPACING.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   scanningText: {
-    marginTop: SPACING.sm,
     fontSize: 12,
-    color: COLORS.forestDeep,
-    fontWeight: '500',
+    color: COLORS.forestMid,
+    fontWeight: TYPOGRAPHY.weights.medium,
   },
   scanActionsRow: {
     flexDirection: 'row',
+    gap: 10,
     marginTop: SPACING.xs,
   },
   scanBtn: {
@@ -1183,85 +1348,86 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 11,
-    borderRadius: BORDER_RADIUS.sm,
+    paddingVertical: 10,
+    borderRadius: BORDER_RADIUS.md,
+    gap: 6,
   },
   scanBtnPrimary: {
     backgroundColor: COLORS.primaryGreen,
-    marginRight: SPACING.xs,
   },
   scanBtnTextPrimary: {
     color: COLORS.textInverse,
-    fontSize: 13,
-    fontWeight: '700',
-    marginLeft: 6,
+    fontSize: 12,
+    fontWeight: TYPOGRAPHY.weights.bold,
   },
   scanBtnSecondary: {
-    backgroundColor: COLORS.surfaceLight,
+    backgroundColor: COLORS.backgroundSecondary,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    marginLeft: SPACING.xs,
+    borderColor: COLORS.borderSubtle,
   },
   scanBtnTextSecondary: {
     color: COLORS.forestDeep,
-    fontSize: 13,
-    fontWeight: '600',
-    marginLeft: 6,
+    fontSize: 12,
+    fontWeight: TYPOGRAPHY.weights.bold,
   },
   sampleToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: SPACING.md,
-    paddingTop: SPACING.xs,
+    marginTop: 10,
+    paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: COLORS.borderSubtle,
+    gap: 4,
   },
   sampleToggleText: {
-    fontSize: 12,
+    fontSize: 11,
     color: COLORS.primaryGreen,
-    fontWeight: '600',
-    marginLeft: 4,
+    fontWeight: TYPOGRAPHY.weights.semiBold,
   },
   samplesList: {
-    marginTop: SPACING.sm,
+    marginTop: 8,
+    gap: 6,
   },
   sampleCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: SPACING.sm,
-    backgroundColor: COLORS.surfaceLight,
-    borderRadius: BORDER_RADIUS.sm,
-    marginBottom: 6,
+    backgroundColor: COLORS.backgroundSecondary,
+    padding: 8,
+    borderRadius: BORDER_RADIUS.md,
+    gap: 8,
   },
   sampleIconBox: {
-    marginRight: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.emeraldLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sampleName: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.forestDeep,
+    fontSize: 11,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
   },
   sampleBrand: {
     fontSize: 10,
     color: COLORS.textMuted,
-    marginTop: 2,
   },
   searchContainer: {
     marginBottom: SPACING.md,
   },
   filterScroll: {
-    paddingVertical: 4,
-    marginBottom: SPACING.xs,
+    gap: 6,
+    paddingBottom: SPACING.xs,
   },
   filterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: COLORS.surfaceLight,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: BORDER_RADIUS.full,
+    backgroundColor: COLORS.cardBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    marginRight: 6,
+    borderColor: COLORS.borderSubtle,
   },
   filterPillActive: {
     backgroundColor: COLORS.primaryGreen,
@@ -1269,286 +1435,318 @@ const styles = StyleSheet.create({
   },
   filterPillText: {
     fontSize: 11,
-    color: COLORS.textMuted,
-    fontWeight: '600',
+    color: COLORS.textSecondary,
+    fontWeight: TYPOGRAPHY.weights.medium,
   },
   filterPillTextActive: {
     color: COLORS.textInverse,
+    fontWeight: TYPOGRAPHY.weights.bold,
   },
   resultsList: {
-    marginTop: SPACING.xs,
+    gap: 8,
+    marginTop: 8,
   },
   catalogueCard: {
-    backgroundColor: COLORS.surfaceCard,
+    backgroundColor: COLORS.cardBg,
     borderRadius: BORDER_RADIUS.md,
     padding: SPACING.sm + 2,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    marginBottom: 8,
+    borderColor: COLORS.borderSubtle,
   },
   catalogueBadgeRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    gap: 6,
     marginBottom: 4,
   },
   brandBadge: {
-    backgroundColor: COLORS.forestDeep,
+    backgroundColor: COLORS.emeraldLight,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    marginRight: 6,
   },
   brandBadgeText: {
-    color: COLORS.textInverse,
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 9,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.forestMid,
   },
   starsBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF3C7',
+    backgroundColor: COLORS.solarAmberLight,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    marginRight: 6,
+    gap: 2,
   },
   starsBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#92400E',
-    marginLeft: 2,
+    fontSize: 9,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.solarAmberVibrant,
   },
   powerBadge: {
-    backgroundColor: COLORS.surfaceLight,
+    backgroundColor: COLORS.waterBlueLight,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
   powerBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
+    fontSize: 9,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.waterBlue,
   },
   catalogueName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.forestDeep,
-    marginTop: 2,
+    fontSize: 12,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
   },
   catalogueModel: {
-    fontSize: 11,
+    fontSize: 10,
     color: COLORS.textMuted,
-    marginTop: 2,
+    marginTop: 1,
   },
   catalogueFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
   },
   catalogueSource: {
-    fontSize: 10,
-    color: COLORS.primaryGreen,
-    fontWeight: '600',
+    fontSize: 9,
+    color: COLORS.textMuted,
   },
   useSpecLink: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: TYPOGRAPHY.weights.bold,
     color: COLORS.primaryGreen,
   },
-  sourceBadgeWrap: {
+  ratingPlateGuideCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    marginBottom: SPACING.md,
+  },
+  ratingPlateHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceLight,
-    padding: SPACING.xs + 2,
-    borderRadius: BORDER_RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    marginBottom: SPACING.sm,
+    gap: 6,
+    marginBottom: 4,
   },
-  sourceBadgeLabel: {
+  ratingPlateTitle: {
+    fontSize: TYPOGRAPHY.sizes.xs + 1,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.forestMid,
+  },
+  ratingPlateText: {
     fontSize: 11,
-    color: COLORS.textMuted,
-    marginLeft: 6,
-  },
-  sourceBadgeValue: {
-    fontWeight: '700',
-    color: COLORS.forestDeep,
+    color: COLORS.textSecondary,
+    lineHeight: 16,
   },
   groupLabel: {
-    ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.xs,
-    marginTop: SPACING.xs,
+    fontSize: TYPOGRAPHY.sizes.xs + 1,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
+    marginTop: 8,
+    marginBottom: 6,
   },
   pillsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: SPACING.xs,
-    marginBottom: SPACING.md,
+    gap: 6,
+    marginBottom: SPACING.sm,
   },
   brandPill: {
-    paddingHorizontal: SPACING.sm + 2,
-    paddingVertical: SPACING.xs + 1,
-    borderRadius: BORDER_RADIUS.pill,
-    backgroundColor: COLORS.surfaceLight,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.cardBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.borderSubtle,
   },
   brandPillActive: {
-    backgroundColor: COLORS.forestDeep,
-    borderColor: COLORS.forestDeep,
+    backgroundColor: COLORS.primaryGreen,
+    borderColor: COLORS.primaryGreen,
   },
   brandPillText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 11,
     color: COLORS.textSecondary,
+    fontWeight: TYPOGRAPHY.weights.medium,
   },
   brandPillTextActive: {
     color: COLORS.textInverse,
+    fontWeight: TYPOGRAPHY.weights.bold,
   },
   godrejPill: {
-    borderColor: COLORS.primaryGreen,
+    borderColor: COLORS.emeraldVibrant,
   },
   godrejPillText: {
-    color: COLORS.primaryGreen,
+    color: COLORS.emeraldGlow,
+    fontWeight: TYPOGRAPHY.weights.bold,
   },
   catPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    borderRadius: BORDER_RADIUS.pill,
-    backgroundColor: COLORS.surfaceLight,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.cardBg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.borderSubtle,
   },
   catPillActive: {
-    backgroundColor: COLORS.forestDeep,
-    borderColor: COLORS.forestDeep,
+    backgroundColor: COLORS.primaryGreen,
+    borderColor: COLORS.primaryGreen,
   },
   catIcon: {
-    marginRight: 4,
+    marginRight: 6,
   },
   catPillText: {
     fontSize: 12,
-    fontWeight: '500',
-    color: COLORS.forestDeep,
+    color: COLORS.textSecondary,
+    fontWeight: TYPOGRAPHY.weights.medium,
   },
   catPillTextActive: {
     color: COLORS.textInverse,
+    fontWeight: TYPOGRAPHY.weights.bold,
   },
-  roomPill: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    borderRadius: BORDER_RADIUS.pill,
-    backgroundColor: COLORS.surfaceLight,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  roomPillActive: {
-    backgroundColor: COLORS.forestDeep,
-    borderColor: COLORS.forestDeep,
-  },
-  roomPillText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: COLORS.forestDeep,
-  },
-  roomPillTextActive: {
-    color: COLORS.textInverse,
+  colHalf: {
+    flex: 1,
   },
   starsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 4,
     marginBottom: SPACING.md,
   },
   starTouch: {
-    padding: 3,
+    padding: 2,
   },
   starsCountText: {
-    marginLeft: SPACING.sm,
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.forestDeep,
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginLeft: 8,
+    fontWeight: TYPOGRAPHY.weights.semiBold,
   },
-  usageCard: {
-    backgroundColor: COLORS.surfaceCard,
-    borderRadius: BORDER_RADIUS.md,
+  categorySpecsBox: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.lg,
     padding: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.borderSubtle,
     marginBottom: SPACING.md,
+  },
+  catSpecTitle: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.forestMid,
+    marginBottom: SPACING.sm,
+  },
+  subGroupLabel: {
+    fontSize: 11,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  smallPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.backgroundSecondary,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  smallPillActive: {
+    backgroundColor: COLORS.forestDeep,
+    borderColor: COLORS.forestDeep,
+  },
+  smallPillText: {
+    fontSize: 10,
+    color: COLORS.textSecondary,
+    fontWeight: TYPOGRAPHY.weights.medium,
+  },
+  smallPillTextActive: {
+    color: COLORS.textInverse,
+    fontWeight: TYPOGRAPHY.weights.bold,
+  },
+  dutyCycleNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.emeraldLight,
+    padding: 8,
+    borderRadius: BORDER_RADIUS.md,
+    marginTop: 8,
+  },
+  dutyCycleText: {
+    fontSize: 10,
+    color: COLORS.forestDeep,
+    lineHeight: 14,
+    flex: 1,
+  },
+  roomPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.cardBg,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  roomPillActive: {
+    backgroundColor: COLORS.primaryGreen,
+    borderColor: COLORS.primaryGreen,
+  },
+  roomPillText: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontWeight: TYPOGRAPHY.weights.medium,
+  },
+  roomPillTextActive: {
+    color: COLORS.textInverse,
+    fontWeight: TYPOGRAPHY.weights.bold,
+  },
+  usageCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    marginVertical: SPACING.sm,
   },
   usageCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
     marginBottom: SPACING.sm,
   },
   usageCardTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.forestDeep,
-    marginLeft: 8,
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
   },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: SPACING.xs,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+    marginTop: 8,
   },
   toggleLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.forestDeep,
+    fontSize: 12,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
   },
   toggleSub: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    marginTop: 2,
-  },
-  projectionCard: {
-    backgroundColor: '#F0FDF4',
-    borderRadius: BORDER_RADIUS.md,
-    padding: SPACING.md,
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-    marginBottom: SPACING.lg,
-  },
-  projectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: SPACING.xs,
-  },
-  projectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.forestDeep,
-    marginLeft: 6,
-  },
-  projectionGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  projectionMetric: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  projectionVal: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: COLORS.forestDeep,
-  },
-  projectionSub: {
     fontSize: 10,
-    color: COLORS.textMuted,
+    color: COLORS.textTertiary,
     marginTop: 2,
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    marginBottom: SPACING.xl,
+    lineHeight: 14,
   },
 });

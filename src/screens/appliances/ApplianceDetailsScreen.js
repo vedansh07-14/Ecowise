@@ -75,7 +75,7 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
       <AppHeader
         title={targetAppliance.name || 'Appliance Details'}
         subtitle={`${targetAppliance.brand || 'Brand'} • ${targetAppliance.room || 'Room'}`}
-        badgeText={`${targetAppliance.starRating || 5} STAR BEE`}
+        badgeText={targetAppliance.starRating ? `${targetAppliance.starRating} STAR BEE` : 'UNRATED'}
         onBack={() => navigation.goBack()}
         rightIcon="create-outline"
         onRightAction={() =>
@@ -101,19 +101,38 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
                 showDot
               />
               <StatusBadge
-                label={`${targetAppliance.watts || targetAppliance.powerRating || 1000} W Draw`}
-                variant="energy"
-                icon="flash"
+                label={
+                  targetAppliance.powerRating || targetAppliance.watts
+                    ? `${targetAppliance.powerRating || targetAppliance.watts} W Draw`
+                    : 'Rating Plate Needed'
+                }
+                variant={targetAppliance.powerRating || targetAppliance.watts ? 'energy' : 'warning'}
+                icon={targetAppliance.powerRating || targetAppliance.watts ? 'flash' : 'alert-circle-outline'}
               />
             </View>
             <Text style={styles.heroDailyKWh}>
-              {isActive ? `Est. ${dailyEnergy.energyKwh} kWh / day` : '0.0 kWh (Standby)'}
+              {isActive
+                ? dailyEnergy.available
+                  ? `Est. ${dailyEnergy.energyKwh} kWh / day`
+                  : 'Setup Incomplete'
+                : '0.0 kWh (Standby)'}
             </Text>
             <Text style={styles.heroDailyHours}>
-              Active approx. {targetAppliance.operatingHours || 4} hrs/day • Est. ₹{dailyEnergy.cost}/day
+              {dailyEnergy.available
+                ? `Active approx. ${targetAppliance.operatingHours || (targetAppliance.category === 'refrigerator' ? 24 : 0)} hrs/day • Est. ₹${dailyEnergy.cost}/day`
+                : `Missing: ${dailyEnergy.missingInputs?.join(', ') || 'Specifications needed'}`}
             </Text>
           </View>
         </View>
+
+        {!dailyEnergy.available && (
+          <View style={styles.detailsIncompleteNotice}>
+            <Ionicons name="alert-circle-outline" size={16} color={COLORS.solarAmber} />
+            <Text style={styles.detailsIncompleteText}>
+              Required parameters missing for calculation. Tap edit above to complete setup.
+            </Text>
+          </View>
+        )}
 
         <View style={styles.divider} />
 
@@ -201,7 +220,17 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
 
         <View style={styles.specRow}>
           <Text style={styles.specLabel}>BEE Efficiency Rating</Text>
-          <Text style={styles.specValue}>{targetAppliance.starRating || 5} Stars</Text>
+          <Text style={styles.specValue}>
+            {targetAppliance.starRating ? `${targetAppliance.starRating} Stars` : 'Unrated'}
+          </Text>
+        </View>
+        <View style={styles.specDivider} />
+
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>Data Confidence & Source</Text>
+          <Text style={styles.specValue}>
+            {targetAppliance.dataConfidence || 'USER_ENTERED'}
+          </Text>
         </View>
         <View style={styles.specDivider} />
 
@@ -211,16 +240,33 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
             {targetAppliance.recommendedTemp || 'Standard Eco Mode'}
           </Text>
         </View>
+        <View style={styles.specDivider} />
 
         <View style={styles.specRow}>
           <Text style={styles.specLabel}>Daily Estimated Energy</Text>
-          <Text style={styles.specValue}>{dailyEnergy.energyKwh} kWh (₹{dailyEnergy.cost})</Text>
+          <Text style={styles.specValue}>
+            {dailyEnergy.available
+              ? `${dailyEnergy.energyKwh} kWh (₹${dailyEnergy.cost})`
+              : 'Unavailable (Needs Specs)'}
+          </Text>
+        </View>
+        <View style={styles.specDivider} />
+
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>Calculation Basis</Text>
+          <Text style={[styles.specValue, { fontSize: 11, maxWidth: 200, textAlign: 'right' }]}>
+            {dailyEnergy.formulaUsed}
+          </Text>
         </View>
         <View style={styles.specDivider} />
 
         <View style={styles.specRow}>
           <Text style={styles.specLabel}>Monthly Projection</Text>
-          <Text style={styles.specValue}>{monthlyEnergy.energyKwh} kWh (₹{monthlyEnergy.cost})</Text>
+          <Text style={styles.specValue}>
+            {monthlyEnergy.available
+              ? `${monthlyEnergy.energyKwh} kWh (₹${monthlyEnergy.cost})`
+              : 'Unavailable'}
+          </Text>
         </View>
 
         {dailyWater.isWaterAppliance && (
@@ -229,7 +275,16 @@ export default function ApplianceDetailsScreen({ route, navigation }) {
             <View style={styles.specRow}>
               <Text style={styles.specLabel}>Est. Water Consumption</Text>
               <Text style={[styles.specValue, { color: COLORS.waterBlue }]}>
-                {dailyWater.waterLiters} Liters/day (₹{dailyWater.cost})
+                {dailyWater.available
+                  ? `${dailyWater.waterLiters} Liters/day (₹${dailyWater.cost})`
+                  : 'Unavailable (Rate Omitted)'}
+              </Text>
+            </View>
+            <View style={styles.specDivider} />
+            <View style={styles.specRow}>
+              <Text style={styles.specLabel}>Water Calculation Basis</Text>
+              <Text style={[styles.specValue, { fontSize: 11, maxWidth: 200, textAlign: 'right' }]}>
+                {dailyWater.formulaUsed}
               </Text>
             </View>
           </>
@@ -447,6 +502,21 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: COLORS.canvas,
     marginVertical: 10,
+  },
+  detailsIncompleteNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    padding: SPACING.sm,
+    borderRadius: BORDER_RADIUS.md,
+    marginTop: SPACING.sm,
+    gap: 6,
+  },
+  detailsIncompleteText: {
+    fontSize: 11,
+    color: COLORS.solarAmber,
+    flex: 1,
+    lineHeight: 15,
   },
   maintenanceCard: {
     backgroundColor: COLORS.cardBg,

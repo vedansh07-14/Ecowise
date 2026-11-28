@@ -33,6 +33,10 @@ yarn-error.*
 # local env files
 .env*.local
 
+# binaries
+*.apk
+*.aab
+
 # typescript
 *.tsbuildinfo
 

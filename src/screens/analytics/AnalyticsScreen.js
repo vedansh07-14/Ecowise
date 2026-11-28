@@ -48,10 +48,7 @@ export default function AnalyticsScreen({ navigation }) {
       const history = await auditStorage.getAuditHistory();
       setAuditHistory(history);
 
-      // Seed baseline demo records if empty
-      await dailyTracking.seedHistoricalDemoDataIfEmpty(appliances, settings);
-
-      // Load period report
+      // Load period report from actual logged history
       if (period === 'Monthly') {
         const mReport = await summaryEngine.getMonthlyHistoricalReport();
         setHistoricalReport(mReport);
@@ -121,17 +118,21 @@ export default function AnalyticsScreen({ navigation }) {
       };
     });
 
-  // Dynamic Chart Dataset Generator based on active period & resource tab
+  // Dynamic Chart Dataset Generator based on actual recorded history (Zero Fake Data)
   const getChartData = () => {
+    if (!appliances || appliances.length === 0) {
+      return [];
+    }
+
     if (period === 'Daily') {
-      const dailyKwh = fleetTotals.totalKwh;
-      const dailyWater = fleetTotals.totalWaterLiters;
-      return [
-        { label: 'Night (0-6h)', value: Number((dailyKwh * 0.15).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.05) },
-        { label: 'Morn (6-12h)', value: Number((dailyKwh * 0.35).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.45) },
-        { label: 'Aft (12-18h)', value: Number((dailyKwh * 0.25).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.20) },
-        { label: 'Eve (18-24h)', value: Number((dailyKwh * 0.25).toFixed(1)), secondaryValue: Math.round(dailyWater * 0.30) },
-      ];
+      if (historicalReport?.currentDay?.applianceBreakdown?.length > 0) {
+        return historicalReport.currentDay.applianceBreakdown.map((item) => ({
+          label: item.name && item.name.length > 8 ? `${item.name.substring(0, 7)}…` : (item.name || 'Device'),
+          value: Number(item.kwh?.toFixed(1) || 0),
+          secondaryValue: Math.round(item.litres || 0),
+        }));
+      }
+      return [];
     } else if (period === 'Weekly') {
       if (historicalReport?.currentWeek?.dailyPoints?.length > 0) {
         return historicalReport.currentWeek.dailyPoints.map((pt) => {
@@ -139,30 +140,21 @@ export default function AnalyticsScreen({ navigation }) {
           const dayLabel = d.toLocaleDateString('en-US', { weekday: 'short' });
           return {
             label: dayLabel,
-            value: pt.kwh,
-            secondaryValue: pt.litres,
+            value: pt.kwh || 0,
+            secondaryValue: pt.litres || 0,
           };
         });
       }
-      const dayKwh = Number((fleetTotals.totalKwh / 7).toFixed(1));
-      const dayWater = Math.round(fleetTotals.totalWaterLiters / 7);
-      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-      const factors = [0.9, 1.0, 0.95, 1.1, 1.05, 1.25, 1.15];
-      return days.map((day, i) => ({
-        label: day,
-        value: Number((dayKwh * factors[i]).toFixed(1)),
-        secondaryValue: Math.round(dayWater * factors[i]),
-      }));
+      return [];
     } else {
-      // Monthly (4 Weeks)
-      const weekKwh = Number((fleetTotals.totalKwh / 4).toFixed(1));
-      const weekWater = Math.round(fleetTotals.totalWaterLiters / 4);
-      return [
-        { label: 'Week 1', value: Number((weekKwh * 0.95).toFixed(1)), secondaryValue: Math.round(weekWater * 0.9) },
-        { label: 'Week 2', value: Number((weekKwh * 1.05).toFixed(1)), secondaryValue: Math.round(weekWater * 1.1) },
-        { label: 'Week 3', value: Number((weekKwh * 0.98).toFixed(1)), secondaryValue: Math.round(weekWater * 0.95) },
-        { label: 'Week 4', value: Number((weekKwh * 1.02).toFixed(1)), secondaryValue: Math.round(weekWater * 1.05) },
-      ];
+      if (historicalReport?.weeks?.length > 0) {
+        return historicalReport.weeks.map((wk, idx) => ({
+          label: `Wk ${idx + 1}`,
+          value: Number(wk.electricityKWh?.toFixed(1) || 0),
+          secondaryValue: Math.round(wk.waterLitres || 0),
+        }));
+      }
+      return [];
     }
   };
 
@@ -178,8 +170,25 @@ export default function AnalyticsScreen({ navigation }) {
         onRightPress={() => navigation.navigate('LogUsage')}
       />
 
-      {/* Resource Tab Switcher (Energy vs Water) */}
-      <View style={styles.resourceTabs}>
+      {appliances.length === 0 ? (
+        <View style={styles.emptyFleetBox}>
+          <Ionicons name="bar-chart-outline" size={38} color={COLORS.forestMid} />
+          <Text style={styles.emptyFleetTitle}>No Appliances Added Yet</Text>
+          <Text style={styles.emptyFleetSub}>
+            EcoWise calculates resource analytics directly from your configured appliances. Add your appliances to view historical trends and breakdowns.
+          </Text>
+          <AppButton
+            title="Add Your First Appliance"
+            icon="add-circle-outline"
+            variant="primary"
+            size="md"
+            onPress={() => navigation.navigate('AddAppliance')}
+          />
+        </View>
+      ) : (
+        <>
+          {/* Resource Tab Switcher (Energy vs Water) */}
+          <View style={styles.resourceTabs}>
         <Pressable
           onPress={() => setActiveTab('energy')}
           style={[
@@ -467,11 +476,37 @@ export default function AnalyticsScreen({ navigation }) {
           </View>
         )}
       </View>
+      </>
+      )}
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
+  emptyFleetBox: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.xl,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    marginVertical: SPACING.lg,
+  },
+  emptyFleetTitle: {
+    fontSize: TYPOGRAPHY.sizes.md,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.textPrimary,
+    marginTop: SPACING.sm,
+    marginBottom: SPACING.xs,
+  },
+  emptyFleetSub: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: SPACING.lg,
+    maxWidth: 280,
+  },
   resourceTabs: {
     flexDirection: 'row',
     backgroundColor: COLORS.cardBg,

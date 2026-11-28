@@ -236,74 +236,144 @@ export function calculateApplianceEnergy(appliance, options = {}) {
   const period = options.period || 'day';
   const tariff = options.tariff !== undefined ? options.tariff : 8.5;
   const category = (appliance.category || '').toLowerCase();
-  const watts = appliance.powerRating ?? appliance.watts ?? 0;
-  const hours = appliance.operatingHours ?? appliance.dailyUsageHours ?? 0;
+  const watts = appliance.powerRating ?? appliance.watts ?? null;
+  const hours = appliance.operatingHours ?? appliance.dailyUsageHours ?? appliance.dailyOperatingHours ?? null;
+  const source = appliance.dataConfidence || (appliance.powerRatingSource === 'manufacturer_catalogue' ? 'MANUFACTURER_SPECIFICATION' : 'USER_ENTERED');
 
   // If appliance is switched off
   if (appliance.isActive === false) {
     return {
+      available: true,
       energyKwh: 0,
       cost: 0,
       period,
       formulaUsed: 'Inactive / Powered Off',
+      isEstimated: true,
+      source: 'USER_ENTERED',
+      missingInputs: [],
     };
   }
 
   let energyKwh = 0;
   let formulaUsed = 'Standard Energy Formula (W × h / 1000)';
+  let available = true;
+  const missingInputs = [];
 
   switch (category) {
-    case 'refrigerator':
-      energyKwh = calculateRefrigeratorEnergy({
-        powerWatts: watts || 150,
-        operatingHours: hours || 24,
-        dutyCycle: 0.45,
-        period,
-      });
-      formulaUsed = 'Compressor Duty Cycle Modulation (45% Active)';
+    case 'refrigerator': {
+      const annualKwh = appliance.annualKwh ?? appliance.annualEnergyConsumption ?? null;
+      if (annualKwh !== null && annualKwh > 0) {
+        energyKwh = calculateRefrigeratorEnergy({
+          annualKwh,
+          period,
+        });
+        formulaUsed = `BEE Star Label Rating (${annualKwh} kWh/year ÷ 365 days)`;
+      } else if (watts !== null && watts > 0) {
+        const dutyCycle = appliance.estimatedDutyCycle || 0.45;
+        energyKwh = calculateRefrigeratorEnergy({
+          powerWatts: watts,
+          operatingHours: hours || 24,
+          dutyCycle,
+          period,
+        });
+        formulaUsed = `Disclosed Duty-Cycle Estimate (${Math.round(dutyCycle * 100)}% active runtime over 24h)`;
+      } else {
+        available = false;
+        missingInputs.push('Annual Energy (kWh/year) or Rated Power (Watts)');
+        formulaUsed = 'Unavailable: Annual consumption or power rating required';
+      }
       break;
+    }
 
-    case 'air_conditioner':
-      energyKwh = calculateAirConditionerEnergy({
-        powerWatts: watts || 1400,
-        operatingHours: hours || 6,
-        isInverter: appliance.model?.toLowerCase().includes('inverter') ?? true,
-        period,
-      });
-      formulaUsed = 'Inverter AC Modulation Formula';
+    case 'air_conditioner': {
+      if (watts !== null && watts > 0 && hours !== null && hours > 0) {
+        const isInverter = appliance.isInverter !== undefined ? appliance.isInverter : (appliance.model?.toLowerCase().includes('inverter') ?? true);
+        energyKwh = calculateAirConditionerEnergy({
+          powerWatts: watts,
+          operatingHours: hours,
+          isInverter,
+          period,
+        });
+        formulaUsed = isInverter
+          ? 'Inverter AC Modulation Formula (Watts × 0.65 × hours / 1000)'
+          : 'Standard AC Formula (Watts × hours / 1000)';
+      } else {
+        available = false;
+        if (!watts) missingInputs.push('Rated Power (Watts)');
+        if (!hours) missingInputs.push('Daily Operating Hours');
+        formulaUsed = 'Unavailable: Power rating and operating hours required';
+      }
       break;
+    }
 
-    case 'washing_machine':
-      energyKwh = calculateWashingMachineEnergy({
-        powerWatts: watts || 450,
-        cyclesPerDay: hours > 0 ? Math.max(1, Math.round(hours)) : 1,
-        cycleDurationHours: 1.0,
-        period,
-      });
-      formulaUsed = 'Laundry Cycle Load Calculation';
-      break;
+    case 'washing_machine': {
+      const kwhPerCycle = appliance.kwhPerCycle ?? null;
+      const cyclesPerWeek = appliance.cyclesPerWeek ?? null;
+      const cyclesPerDay = cyclesPerWeek !== null ? cyclesPerWeek / 7 : (hours !== null && hours > 0 ? hours : null);
 
-    case 'desert_cooler':
-      energyKwh = calculateDesertCoolerEnergy({
-        powerWatts: watts || 190,
-        operatingHours: hours || 6,
-        period,
-      });
-      formulaUsed = 'Desert Cooler Fan + Pump Calculation';
+      if (kwhPerCycle !== null && kwhPerCycle > 0 && cyclesPerDay !== null) {
+        const periodDays = getPeriodDays(period);
+        energyKwh = Number((kwhPerCycle * cyclesPerDay * periodDays).toFixed(4));
+        formulaUsed = `Cycle Load Formula (${kwhPerCycle} kWh/cycle × cycles)`;
+      } else if (watts !== null && watts > 0 && cyclesPerDay !== null) {
+        const duration = appliance.cycleDurationHours || 1.0;
+        energyKwh = calculateWashingMachineEnergy({
+          powerWatts: watts,
+          cyclesPerDay,
+          cycleDurationHours: duration,
+          period,
+        });
+        formulaUsed = `Cycle Estimate from Power (${watts}W × ${duration}h × cycles / 1000)`;
+      } else {
+        available = false;
+        if (!kwhPerCycle && !watts) missingInputs.push('kWh per Cycle or Power Rating');
+        if (cyclesPerDay === null) missingInputs.push('Wash Cycles per Week/Day');
+        formulaUsed = 'Unavailable: Cycle consumption and frequency required';
+      }
       break;
+    }
 
-    default:
-      energyKwh = calculateBasicEnergy(watts, hours, period);
+    case 'desert_cooler': {
+      if (watts !== null && watts > 0 && hours !== null && hours > 0) {
+        energyKwh = calculateDesertCoolerEnergy({
+          powerWatts: watts,
+          operatingHours: hours,
+          period,
+        });
+        formulaUsed = 'Desert Cooler Fan + Pump Load (Power × hours / 1000)';
+      } else {
+        available = false;
+        if (!watts) missingInputs.push('Rated Power (Watts)');
+        if (!hours) missingInputs.push('Daily Operating Hours');
+        formulaUsed = 'Unavailable: Power rating and operating hours required';
+      }
       break;
+    }
+
+    default: {
+      if (watts !== null && watts > 0 && hours !== null && hours > 0) {
+        energyKwh = calculateBasicEnergy(watts, hours, period);
+      } else {
+        available = false;
+        if (!watts) missingInputs.push('Power Rating (Watts)');
+        if (!hours) missingInputs.push('Operating Hours');
+        formulaUsed = 'Unavailable: Power rating and operating hours required';
+      }
+      break;
+    }
   }
 
-  const cost = calculateElectricityCost(energyKwh, tariff);
+  const cost = available ? calculateElectricityCost(energyKwh, tariff) : 0;
 
   return {
-    energyKwh,
+    available,
+    energyKwh: available ? energyKwh : 0,
     cost,
     period,
     formulaUsed,
+    missingInputs,
+    isEstimated: true,
+    source,
   };
 }
 

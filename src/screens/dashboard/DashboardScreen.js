@@ -97,17 +97,22 @@ export default function DashboardScreen({ navigation }) {
   const savingsAnalysis = calculateFleetSavings(appliances, settings);
 
   // Dynamic Sustainability Score (0-100) based on fleet BEE star ratings & recent audits
+  const appliancesWithRating = appliances.filter((a) => a.starRating !== undefined && a.starRating !== null && a.starRating !== '');
   const averageStarRating =
-    appliances.length > 0
-      ? appliances.reduce((sum, a) => sum + (Number(a.starRating) || 3), 0) / appliances.length
-      : 4.67;
+    appliancesWithRating.length > 0
+      ? appliancesWithRating.reduce((sum, a) => sum + Number(a.starRating), 0) / appliancesWithRating.length
+      : null;
 
   const sustainabilityScore = recentAudits.length > 0
     ? Math.round(recentAudits[0].score)
-    : Math.round((averageStarRating / (28 / 6)) * 88);
+    : averageStarRating !== null
+    ? Math.round((averageStarRating / (28 / 6)) * 88)
+    : '--';
 
   const scoreTier =
-    sustainabilityScore >= 90
+    sustainabilityScore === '--'
+      ? 'No Appliances Connected'
+      : sustainabilityScore >= 90
       ? 'Elite 5-Star Fleet'
       : sustainabilityScore >= 80
       ? 'Excellent Tier'
@@ -216,7 +221,9 @@ export default function DashboardScreen({ navigation }) {
           <View style={styles.heroFooterItem}>
             <Ionicons name="leaf-outline" size={15} color={COLORS.emeraldGlow} />
             <Text style={styles.heroFooterText}>
-              ₹{savingsAnalysis.totalPotentialSavingsRupees} potential monthly savings
+              {savingsAnalysis.totalPotentialSavingsRupees > 0
+                ? `₹${savingsAnalysis.totalPotentialSavingsRupees} potential monthly savings`
+                : 'Add appliances to uncover savings'}
             </Text>
           </View>
 
@@ -245,12 +252,12 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.statCol}>
           <StatCard
             label="Daily Energy"
-            value={`${dailyTotals.totalKwh} kWh`}
-            subtext={`Est. ₹${dailyTotals.totalElectricityCost} / day`}
+            value={dailyTotals.hasCalculableEnergy ? `${dailyTotals.totalKwh} kWh` : '-- kWh'}
+            subtext={dailyTotals.hasCalculableEnergy ? `Est. ₹${dailyTotals.totalElectricityCost} / day` : 'Awaiting appliance specs'}
             icon="flash"
             iconColor={COLORS.solarAmber}
             iconBgColor={COLORS.solarAmberLight}
-            trend={`${monthlyTotals.totalKwh} kWh/mo`}
+            trend={dailyTotals.hasCalculableEnergy ? `${monthlyTotals.totalKwh} kWh/mo` : '-- kWh/mo'}
             trendDirection="down"
             onPress={() => navigation.navigate('AnalyticsTab')}
           />
@@ -258,12 +265,18 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.statCol}>
           <StatCard
             label="Daily Water"
-            value={`${dailyTotals.totalWaterLiters} L`}
-            subtext={`Est. ₹${dailyTotals.totalWaterCost} / day`}
+            value={dailyTotals.hasCalculableWater ? `${dailyTotals.totalWaterLiters} L` : '-- L'}
+            subtext={
+              dailyTotals.hasCalculableWater
+                ? `Est. ₹${dailyTotals.totalWaterCost} / day`
+                : (appliances.some((a) => ['washing_machine', 'desert_cooler'].includes(a.category))
+                    ? 'Water specs needed'
+                    : 'No water draw')
+            }
             icon="water"
             iconColor={COLORS.waterBlue}
             iconBgColor={COLORS.waterBlueLight}
-            trend={`${monthlyTotals.totalWaterLiters} L/mo`}
+            trend={dailyTotals.hasCalculableWater ? `${monthlyTotals.totalWaterLiters} L/mo` : '-- L/mo'}
             trendDirection="down"
             onPress={() => navigation.navigate('AnalyticsTab')}
           />
@@ -292,9 +305,13 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.overviewDivider} />
         <View style={styles.overviewMetric}>
           <Text style={[styles.overviewVal, { color: COLORS.solarAmber }]}>
-            {highestPowerAppliance.powerRating || highestPowerAppliance.watts || 0}W
+            {highestPowerAppliance && (highestPowerAppliance.powerRating || highestPowerAppliance.watts)
+              ? `${highestPowerAppliance.powerRating || highestPowerAppliance.watts}W`
+              : '-- W'}
           </Text>
-          <Text style={styles.overviewLbl}>Peak Load ({highestPowerAppliance.name ? highestPowerAppliance.name.split(' ')[0] : 'None'})</Text>
+          <Text style={styles.overviewLbl}>
+            Peak Load ({highestPowerAppliance?.name ? highestPowerAppliance.name.split(' ')[0] : 'None'})
+          </Text>
         </View>
       </View>
 
@@ -302,19 +319,56 @@ export default function DashboardScreen({ navigation }) {
       <SectionHeader
         title="Connected Appliances"
         subtitle="Tap to view telemetry, modes, and star ratings"
-        actionLabel={`View All (${appliances.length})`}
+        actionLabel={appliances.length > 0 ? `View All (${appliances.length})` : undefined}
         onActionPress={() => navigation.navigate('AppliancesTab')}
       />
 
-      {appliances.slice(0, 3).map((item) => (
-        <ApplianceCard
-          key={item.id}
-          appliance={item}
-          tariff={settings.electricityTariff}
-          onTogglePower={handleTogglePower}
-          onPress={handleAppliancePress}
-        />
-      ))}
+      {appliances.length === 0 ? (
+        <View style={[styles.emptyAppliancesCard, SHADOWS.card]}>
+          <View style={styles.emptyIconCircle}>
+            <Ionicons name="hardware-chip-outline" size={32} color={COLORS.forestPrimary} />
+          </View>
+          <Text style={styles.emptyAppliancesTitle}>No Appliances Added</Text>
+          <Text style={styles.emptyAppliancesSub}>
+            EcoWise calculates resource consumption exclusively from your real appliances. Add your first refrigerator, AC, washer, or cooler to start tracking.
+          </Text>
+          <View style={styles.emptyBtnWrap}>
+            <AppButton
+              title="Add Your First Appliance"
+              icon="add-circle-outline"
+              variant="primary"
+              size="md"
+              onPress={() => navigation.navigate('AddAppliance')}
+            />
+          </View>
+        </View>
+      ) : (
+        <>
+          {dailyTotals.incompleteAppliancesCount > 0 && (
+            <View style={styles.incompleteBanner}>
+              <Ionicons name="alert-circle" size={20} color={COLORS.solarAmber} />
+              <View style={styles.incompleteBannerCol}>
+                <Text style={styles.incompleteBannerTitle}>
+                  Setup Incomplete ({dailyTotals.incompleteAppliancesCount} device{dailyTotals.incompleteAppliancesCount > 1 ? 's' : ''})
+                </Text>
+                <Text style={styles.incompleteBannerSub}>
+                  Please provide rated wattage or wash cycle specifications to enable calculations.
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {appliances.slice(0, 3).map((item) => (
+            <ApplianceCard
+              key={item.id}
+              appliance={item}
+              tariff={settings.electricityTariff}
+              onTogglePower={handleTogglePower}
+              onPress={handleAppliancePress}
+            />
+          ))}
+        </>
+      )}
 
       {/* Recent Audits Section */}
       <SectionHeader
@@ -618,6 +672,66 @@ const styles = StyleSheet.create({
   emptyAuditBtnWrapper: {
     width: '100%',
     maxWidth: 200,
+  },
+  emptyAppliancesCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.xl,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    marginBottom: SPACING.md,
+  },
+  emptyIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.md,
+  },
+  emptyAppliancesTitle: {
+    fontSize: TYPOGRAPHY.sizes.md,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.xs,
+  },
+  emptyAppliancesSub: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: SPACING.lg,
+    maxWidth: 280,
+  },
+  emptyBtnWrap: {
+    width: '100%',
+  },
+  incompleteBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.3)',
+    marginBottom: SPACING.md,
+    gap: SPACING.sm,
+  },
+  incompleteBannerCol: {
+    flex: 1,
+  },
+  incompleteBannerTitle: {
+    fontSize: TYPOGRAPHY.sizes.xs + 1,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.solarAmber,
+  },
+  incompleteBannerSub: {
+    fontSize: TYPOGRAPHY.sizes.xs,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+    lineHeight: 16,
   },
   quickActions: {
     gap: 10,

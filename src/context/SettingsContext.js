@@ -3,19 +3,28 @@ import settingsStorage from '../services/storage/settingsStorage';
 import storageService from '../services/storage/storageService';
 import { DEFAULT_SETTINGS } from '../services/storage/storageKeys';
 
-const SettingsContext = createContext(null);
+export const SettingsContext = createContext(null);
 
 export function SettingsProvider({ children }) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [isOnboardingCompleted, setIsOnboardingCompleted] = useState(null);
+  const [onboardingError, setOnboardingError] = useState(null);
 
   const loadSettings = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await settingsStorage.getSettings();
+      setOnboardingError(null);
+      const [data, completed] = await Promise.all([
+        settingsStorage.getSettings(),
+        settingsStorage.isOnboardingCompleted(),
+      ]);
       setSettings(data);
+      setIsOnboardingCompleted(completed);
     } catch (error) {
       console.error('[SettingsContext] Failed to load settings:', error);
+      setOnboardingError(error?.message || 'Storage error loading user preferences');
+      setIsOnboardingCompleted(false);
     } finally {
       setLoading(false);
     }
@@ -31,19 +40,29 @@ export function SettingsProvider({ children }) {
     return updated;
   };
 
-  const completeOnboarding = async () => {
+  const completeOnboarding = async (initialUpdates = {}) => {
+    if (initialUpdates && Object.keys(initialUpdates).length > 0) {
+      const merged = await settingsStorage.saveSettings(initialUpdates);
+      setSettings({ ...merged, hasCompletedOnboarding: true });
+    } else {
+      setSettings((prev) => ({ ...prev, hasCompletedOnboarding: true }));
+    }
     await settingsStorage.setOnboardingCompleted(true);
-    setSettings((prev) => ({ ...prev, hasCompletedOnboarding: true }));
+    setIsOnboardingCompleted(true);
   };
 
   const resetAllData = async () => {
     await storageService.clearUserData();
     setSettings(DEFAULT_SETTINGS);
+    setIsOnboardingCompleted(false);
   };
 
   const value = {
     settings,
     loading,
+    isOnboardingCompleted,
+    onboardingError,
+    retryOnboardingCheck: loadSettings,
     updateSettings,
     completeOnboarding,
     resetAllData,

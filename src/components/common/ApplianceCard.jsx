@@ -30,14 +30,18 @@ export default function ApplianceCard({
     brand = 'Smart Home',
     category = 'air_conditioner',
     room = 'Living Room',
-    watts = 1200,
+    watts,
+    powerRating,
     waterLiters,
-    starRating = 5,
+    starRating,
     mode = 'Eco-Saver',
     isActive = true,
     imageUri,
     icon = 'cube-outline',
   } = appliance || {};
+
+  const effectiveWatts = powerRating ?? watts ?? null;
+  const effectiveStars = starRating !== undefined && starRating !== null && starRating !== '' ? Number(starRating) : null;
 
   const energyEst = calculateApplianceEnergy(appliance || {}, { tariff });
   const waterEst = calculateApplianceWater(appliance || {});
@@ -103,20 +107,26 @@ export default function ApplianceCard({
       {/* Center Details: Star Rating & Mode Badge */}
       <View style={styles.specsRow}>
         <View style={styles.starCluster}>
-          <View style={styles.stars}>
-            {[1, 2, 3, 4, 5].map((star) => (
-              <Ionicons
-                key={star}
-                name={star <= starRating ? 'star' : 'star-outline'}
-                size={12}
-                color={
-                  star <= starRating ? COLORS.solarAmberVibrant : COLORS.borderLight
-                }
-                style={styles.starIcon}
-              />
-            ))}
-          </View>
-          <Text style={styles.starLabel}>{starRating} Star BEE</Text>
+          {effectiveStars !== null && effectiveStars > 0 ? (
+            <>
+              <View style={styles.stars}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <Ionicons
+                    key={star}
+                    name={star <= effectiveStars ? 'star' : 'star-outline'}
+                    size={12}
+                    color={
+                      star <= effectiveStars ? COLORS.solarAmberVibrant : COLORS.borderLight
+                    }
+                    style={styles.starIcon}
+                  />
+                ))}
+              </View>
+              <Text style={styles.starLabel}>{effectiveStars} Star BEE</Text>
+            </>
+          ) : (
+            <Text style={styles.starLabel}>Unrated Appliance</Text>
+          )}
         </View>
 
         <StatusBadge
@@ -132,23 +142,29 @@ export default function ApplianceCard({
         <View style={styles.telemetryLeft}>
           <View style={styles.pillMetric}>
             <Ionicons name="flash" size={13} color={COLORS.solarAmber} />
-            <Text style={styles.metricValue}>{watts} W</Text>
+            <Text style={styles.metricValue}>
+              {effectiveWatts !== null ? `${effectiveWatts} W` : 'Needs Specs'}
+            </Text>
           </View>
 
-          {isActive && energyEst.energyKwh > 0 && (
+          {isActive && energyEst.available && energyEst.energyKwh > 0 ? (
             <View style={styles.pillMetric}>
               <Text style={styles.metricValue}>Est. {energyEst.energyKwh} kWh/d</Text>
             </View>
-          )}
+          ) : !energyEst.available ? (
+            <View style={[styles.pillMetric, { backgroundColor: 'rgba(245, 158, 11, 0.1)' }]}>
+              <Text style={[styles.metricValue, { color: COLORS.solarAmber }]}>Setup Incomplete</Text>
+            </View>
+          ) : null}
 
-          {waterEst.isWaterAppliance && waterEst.waterLiters > 0 && (
+          {waterEst.isWaterAppliance && waterEst.available && waterEst.waterLiters > 0 ? (
             <View style={[styles.pillMetric, styles.waterPillMetric]}>
               <Ionicons name="water" size={13} color={COLORS.waterBlue} />
               <Text style={styles.metricValue}>
-                {isActive ? `Est. ${waterEst.waterLiters} L/d` : `${waterLiters || 55} L`}
+                {isActive ? `Est. ${waterEst.waterLiters} L/d` : `${waterEst.waterLiters} L`}
               </Text>
             </View>
-          )}
+          ) : null}
         </View>
 
         <View style={styles.statusPill}>

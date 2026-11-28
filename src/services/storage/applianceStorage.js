@@ -1,22 +1,25 @@
 import storageService from './storageService';
 import { STORAGE_KEYS } from './storageKeys';
 import { createApplianceModel, validateAppliance } from './models';
-import { MOCK_APPLIANCES } from '../../data/mockData';
 
 class ApplianceStorage {
   /**
    * Retrieves all appliances from AsyncStorage.
-   * If storage is empty, seeds with the initial multi-brand demo fleet.
+   * In compliance with Zero Fake Data Policy, returns an empty array if no appliances exist.
    */
   async getAllAppliances() {
-    const data = await storageService.getItem(STORAGE_KEYS.APPLIANCES, null);
-    if (!data || !Array.isArray(data) || data.length === 0) {
-      // Seed default fleet on first run
-      const seedFleet = MOCK_APPLIANCES.map((item) => createApplianceModel(item));
-      await storageService.setItem(STORAGE_KEYS.APPLIANCES, seedFleet);
-      return seedFleet;
+    const data = await storageService.getItem(STORAGE_KEYS.APPLIANCES, []);
+    if (!data || !Array.isArray(data)) {
+      return [];
     }
     return data.map((item) => createApplianceModel(item));
+  }
+
+  /**
+   * Replaces or saves all appliances to storage.
+   */
+  async saveAllAppliances(appliances = []) {
+    return await storageService.setItem(STORAGE_KEYS.APPLIANCES, appliances);
   }
 
   /**

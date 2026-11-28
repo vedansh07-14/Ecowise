@@ -4,6 +4,7 @@ export const STORAGE_KEYS = {
   APPLIANCES: `@ecowise_${STORAGE_VERSION}:appliances`,
   SETTINGS: `@ecowise_${STORAGE_VERSION}:settings`,
   ONBOARDING: `@ecowise_${STORAGE_VERSION}:onboarding_completed`,
+  ONBOARDING_CANONICAL: '@ecowise/onboarding_completed',
   LAST_OPENED_APPLIANCE: `@ecowise_${STORAGE_VERSION}:last_opened_appliance`,
   AUDITS: `@ecowise_${STORAGE_VERSION}:audit_history`,
   REMINDERS: `@ecowise_${STORAGE_VERSION}:reminders`,

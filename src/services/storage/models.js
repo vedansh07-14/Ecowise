@@ -14,26 +14,28 @@ export function validateAppliance(data) {
     errors.push('Appliance name is required and must not be empty.');
   }
 
-  const power = Number(data.powerRating ?? data.watts);
-  if (isNaN(power) || power <= 0) {
-    errors.push('Power rating must be a positive number in Watts.');
+  if (data.powerRating !== undefined && data.powerRating !== null && data.powerRating !== '') {
+    const power = Number(data.powerRating);
+    if (isNaN(power) || power <= 0) {
+      errors.push('Power rating must be a valid positive number in Watts.');
+    }
   }
 
-  if (data.operatingHours !== undefined && data.operatingHours !== null) {
+  if (data.operatingHours !== undefined && data.operatingHours !== null && data.operatingHours !== '') {
     const hours = Number(data.operatingHours);
     if (isNaN(hours) || hours < 0 || hours > 24) {
-      errors.push('Operating hours must be between 0 and 24 hours per day.');
+      errors.push('Daily operating hours must be between 0 and 24 hours per day.');
     }
   }
 
   if (data.waterConsumption !== undefined && data.waterConsumption !== null && data.waterConsumption !== '') {
     const water = Number(data.waterConsumption);
     if (isNaN(water) || water < 0) {
-      errors.push('Water consumption must be a positive number in Liters.');
+      errors.push('Water consumption must be a non-negative number in Liters.');
     }
   }
 
-  if (data.starRating !== undefined && data.starRating !== null) {
+  if (data.starRating !== undefined && data.starRating !== null && data.starRating !== '') {
     const stars = Number(data.starRating);
     if (isNaN(stars) || stars < 1 || stars > 5) {
       errors.push('BEE Star rating must be between 1 and 5 stars.');
@@ -44,26 +46,51 @@ export function validateAppliance(data) {
 }
 
 /**
- * Factory for creating a standardized Appliance model.
+ * Factory for creating a standardized Appliance model adhering to Zero Fake Data Policy.
  */
 export function createApplianceModel(raw) {
   const now = new Date().toISOString();
   const id = raw.id || `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-  const powerRating = Number(raw.powerRating ?? raw.watts ?? 1000);
-  const operatingHours = Number(raw.operatingHours ?? raw.dailyUsageHours ?? 4);
+
+  // Do not fabricate arbitrary defaults: null indicates unconfigured/unavailable
+  const powerRating =
+    raw.powerRating !== undefined && raw.powerRating !== null && raw.powerRating !== ''
+      ? Number(raw.powerRating)
+      : raw.watts !== undefined && raw.watts !== null && raw.watts !== ''
+      ? Number(raw.watts)
+      : null;
+
+  const operatingHours =
+    raw.operatingHours !== undefined && raw.operatingHours !== null && raw.operatingHours !== ''
+      ? Number(raw.operatingHours)
+      : raw.dailyUsageHours !== undefined && raw.dailyUsageHours !== null && raw.dailyUsageHours !== ''
+      ? Number(raw.dailyUsageHours)
+      : raw.dailyOperatingHours !== undefined && raw.dailyOperatingHours !== null && raw.dailyOperatingHours !== ''
+      ? Number(raw.dailyOperatingHours)
+      : null;
+
   const waterConsumption =
     raw.waterConsumption !== undefined && raw.waterConsumption !== null && raw.waterConsumption !== ''
       ? Number(raw.waterConsumption)
-      : raw.waterLiters !== undefined && raw.waterLiters !== null
+      : raw.waterLiters !== undefined && raw.waterLiters !== null && raw.waterLiters !== ''
       ? Number(raw.waterLiters)
+      : raw.waterPerCycle !== undefined && raw.waterPerCycle !== null && raw.waterPerCycle !== ''
+      ? Number(raw.waterPerCycle)
+      : null;
+
+  const annualKwh =
+    raw.annualKwh !== undefined && raw.annualKwh !== null && raw.annualKwh !== ''
+      ? Number(raw.annualKwh)
+      : raw.annualEnergyConsumption !== undefined && raw.annualEnergyConsumption !== null && raw.annualEnergyConsumption !== ''
+      ? Number(raw.annualEnergyConsumption)
       : null;
 
   return {
     id,
     name: (raw.name || 'Unnamed Appliance').trim(),
-    category: raw.category || 'air_conditioner',
+    category: (raw.category || 'air_conditioner').toLowerCase(),
     brand: (raw.brand || 'Generic').trim(),
-    model: (raw.model || 'Standard').trim(),
+    model: (raw.model || '').trim(),
     powerRating,
     operatingHours,
     waterConsumption,
@@ -71,10 +98,10 @@ export function createApplianceModel(raw) {
     createdAt: raw.createdAt || now,
     updatedAt: now,
 
-    // UI & Telemetry convenience fields
+    // UI convenience properties
     watts: powerRating,
     waterLiters: waterConsumption,
-    starRating: Number(raw.starRating || 5),
+    starRating: raw.starRating ? Number(raw.starRating) : null,
     room: (raw.room || 'Living Room').trim(),
     mode: raw.mode || 'Eco-Saver',
     isActive: raw.isActive !== undefined ? Boolean(raw.isActive) : true,
@@ -82,22 +109,42 @@ export function createApplianceModel(raw) {
     voltage: raw.voltage || '230V / 50Hz',
     notes: raw.notes || '',
 
-    // Smart Onboarding & OCR Source Tracking (Phase 10.5)
+    // Data Confidence & Source Attribution
+    dataConfidence: raw.dataConfidence || (raw.powerRatingSource === 'manufacturer_catalogue' ? 'MANUFACTURER_SPECIFICATION' : 'USER_ENTERED'),
     powerRatingSource: raw.powerRatingSource || 'manual_entry',
     specSource: raw.specSource || {},
-    annualEnergyConsumption:
-      raw.annualEnergyConsumption !== undefined && raw.annualEnergyConsumption !== null
-        ? Number(raw.annualEnergyConsumption)
-        : null,
-    coolingCapacity: raw.coolingCapacity || null,
+    isEstimated: true,
+
+    // Category-specific user inputs
+    annualEnergyConsumption: annualKwh,
+    annualKwh,
+    purchaseYear: raw.purchaseYear || null,
+
+    // Washing Machine specific
+    kwhPerCycle: raw.kwhPerCycle !== undefined && raw.kwhPerCycle !== null && raw.kwhPerCycle !== '' ? Number(raw.kwhPerCycle) : null,
+    waterPerCycle: waterConsumption,
+    cyclesPerWeek: raw.cyclesPerWeek !== undefined && raw.cyclesPerWeek !== null && raw.cyclesPerWeek !== '' ? Number(raw.cyclesPerWeek) : null,
+    cycleDurationHours: raw.cycleDurationHours !== undefined && raw.cycleDurationHours !== null && raw.cycleDurationHours !== '' ? Number(raw.cycleDurationHours) : null,
+    loadSizeKg: raw.loadSizeKg !== undefined && raw.loadSizeKg !== null && raw.loadSizeKg !== '' ? Number(raw.loadSizeKg) : null,
     washType: raw.washType || null,
-    tankCapacityLiters:
-      raw.tankCapacityLiters !== undefined && raw.tankCapacityLiters !== null
-        ? Number(raw.tankCapacityLiters)
-        : null,
-    recommendedTemp: raw.recommendedTemp || null,
+    isColdWash: raw.isColdWash !== undefined ? Boolean(raw.isColdWash) : true,
+
+    // Air Conditioner specific
+    kwhPerHour: raw.kwhPerHour !== undefined && raw.kwhPerHour !== null && raw.kwhPerHour !== '' ? Number(raw.kwhPerHour) : null,
+    operatingDaysPerMonth: raw.operatingDaysPerMonth !== undefined && raw.operatingDaysPerMonth !== null && raw.operatingDaysPerMonth !== '' ? Number(raw.operatingDaysPerMonth) : 30,
+    acType: raw.acType || (raw.model?.toLowerCase().includes('window') ? 'window' : 'split'),
+    isInverter: raw.isInverter !== undefined ? Boolean(raw.isInverter) : (raw.model?.toLowerCase().includes('inverter') ?? true),
+    coolingCapacity: raw.coolingCapacity || null,
+    recommendedTemp: raw.recommendedTemp || '24',
+
+    // Refrigerator specific
+    refrigeratorType: raw.refrigeratorType || 'frost_free',
+    estimatedDutyCycle: raw.estimatedDutyCycle !== undefined && raw.estimatedDutyCycle !== null ? Number(raw.estimatedDutyCycle) : 0.45,
     hasVentilation: raw.hasVentilation !== undefined ? Boolean(raw.hasVentilation) : true,
-    isColdWash: raw.isColdWash !== undefined ? Boolean(raw.isColdWash) : false,
+
+    // Desert Air Cooler specific
+    waterLitersPerHour: raw.waterLitersPerHour !== undefined && raw.waterLitersPerHour !== null && raw.waterLitersPerHour !== '' ? Number(raw.waterLitersPerHour) : (waterConsumption || null),
+    tankCapacityLiters: raw.tankCapacityLiters !== undefined && raw.tankCapacityLiters !== null && raw.tankCapacityLiters !== '' ? Number(raw.tankCapacityLiters) : null,
   };
 }
 

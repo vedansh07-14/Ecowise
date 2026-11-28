@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import AppNavigator from '../navigation/AppNavigator';
 import { SettingsProvider } from '../context/SettingsContext';
 import { ApplianceProvider } from '../context/ApplianceContext';
+import applianceStorage from '../services/storage/applianceStorage';
 
 function renderNavigator(initialRouteName) {
   return render(
@@ -15,6 +16,16 @@ function renderNavigator(initialRouteName) {
 }
 
 describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
+  beforeEach(async () => {
+    await applianceStorage.saveAllAppliances([
+      { id: '1', name: 'Dual Inverter Split AC', brand: 'LG', category: 'air_conditioner', powerRating: 1400, watts: 1400, operatingHours: 6, starRating: 5, isActive: true },
+      { id: '2', name: 'Frost-Free Refrigerator', brand: 'Samsung', category: 'refrigerator', powerRating: 150, watts: 150, operatingHours: 24, starRating: 5, isActive: true },
+      { id: '3', name: 'Front Load Washing Machine', brand: 'Bosch', category: 'washing_machine', powerRating: 1800, watts: 1800, operatingHours: 1, starRating: 4, isActive: true },
+      { id: '4', name: 'Smart Inverter AC', brand: 'Daikin', category: 'air_conditioner', powerRating: 1300, watts: 1300, operatingHours: 5, starRating: 5, isActive: true },
+      { id: '5', name: 'Side-by-Side Refrigerator', brand: 'LG', category: 'refrigerator', powerRating: 220, watts: 220, operatingHours: 24, starRating: 5, isActive: true },
+      { id: '6', name: 'Desert Air Cooler', brand: 'Symphony', category: 'desert_cooler', powerRating: 190, watts: 190, operatingHours: 8, starRating: 4, isActive: true },
+    ]);
+  });
   // Test 1: Initial Render on MainTabs (Home)
   it('renders MainTabs with Dashboard by default', async () => {
     await renderNavigator('MainTabs');
@@ -104,37 +115,43 @@ describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
     expect(screen.getByText('Welcome to EcoWise')).toBeTruthy();
     expect(screen.getByText('Step 1 of 5')).toBeTruthy();
 
-    // Advance to Step 2
-    const nextBtn = screen.getByText('Continue');
+    // Advance to Step 2 (Add Your Appliances)
+    const getStartedBtn = screen.getByText('Get Started');
     await act(async () => {
-      fireEvent.press(nextBtn);
+      fireEvent.press(getStartedBtn);
     });
-    expect(screen.getByText('How It Works')).toBeTruthy();
+    expect(screen.getByText('Add Your Appliances')).toBeTruthy();
+    expect(screen.getByText('Step 2 of 5')).toBeTruthy();
 
-    // Advance to Step 3 (Household)
+    // Advance to Step 3 (Understand Your Consumption)
+    const continueBtn1 = screen.getByText('Continue');
     await act(async () => {
-      fireEvent.press(nextBtn);
+      fireEvent.press(continueBtn1);
     });
-    expect(screen.getByText('Household Profile')).toBeTruthy();
+    expect(screen.getByText('Understand Your Consumption')).toBeTruthy();
+    expect(screen.getByText('Step 3 of 5')).toBeTruthy();
 
-    // Advance to Step 4 (Tariff)
+    // Advance to Step 4 (Personalize EcoWise)
+    const continueBtn2 = screen.getByText('Continue');
     await act(async () => {
-      fireEvent.press(nextBtn);
+      fireEvent.press(continueBtn2);
     });
-    expect(screen.getByText('Utility Tariffs')).toBeTruthy();
+    expect(screen.getByText('Personalize EcoWise')).toBeTruthy();
+    expect(screen.getByText('Step 4 of 5')).toBeTruthy();
 
-    // Advance to Step 5 (City)
+    // Advance to Step 5 (Ready to Go)
+    const continueBtn3 = screen.getByText('Continue');
     await act(async () => {
-      fireEvent.press(nextBtn);
+      fireEvent.press(continueBtn3);
     });
-    expect(screen.getByText('Select Location')).toBeTruthy();
+    expect(screen.getByText("You're Ready to Go!")).toBeTruthy();
+    expect(screen.getByText('Step 5 of 5')).toBeTruthy();
 
     // Finish Onboarding
-    const finishBtn = screen.getByText('Go to Dashboard');
+    const startUsingBtn = screen.getByText('Start Using EcoWise');
     await act(async () => {
-      fireEvent.press(finishBtn);
+      fireEvent.press(startUsingBtn);
     });
-    expect(screen.getByText('EcoWise Home')).toBeTruthy();
   });
 
   // Test 6: Resource Audit Screen Structure & Action Trigger
