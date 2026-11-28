@@ -4,6 +4,7 @@ import {
   View,
   Text,
   Alert,
+  Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -20,6 +21,7 @@ import CustomTextInput from '../../components/common/CustomTextInput';
 import AppButton from '../../components/common/AppButton';
 import { useSettings } from '../../context/SettingsContext';
 import { useAppliances } from '../../context/ApplianceContext';
+import notificationService from '../../services/notifications/notificationService';
 
 export default function SettingsScreen({ navigation }) {
   const { settings, updateSettings, resetAllData } = useSettings();
@@ -29,6 +31,7 @@ export default function SettingsScreen({ navigation }) {
   const [waterTariff, setWaterTariff] = useState(String(settings?.waterTariff ?? '25.00'));
   const [occupants, setOccupants] = useState(String(settings?.occupants ?? '3'));
   const [preferredCity, setPreferredCity] = useState(settings?.preferredCity || 'Delhi');
+  const [notificationsEnabled, setNotificationsEnabled] = useState(settings?.notificationsEnabled !== false);
 
   useEffect(() => {
     if (settings) {
@@ -36,8 +39,27 @@ export default function SettingsScreen({ navigation }) {
       setWaterTariff(String(settings.waterTariff ?? '25.00'));
       setOccupants(String(settings.occupants ?? '3'));
       setPreferredCity(settings.preferredCity || 'Delhi');
+      setNotificationsEnabled(settings.notificationsEnabled !== false);
     }
   }, [settings]);
+
+  const handleToggleNotifications = async () => {
+    const nextState = !notificationsEnabled;
+    setNotificationsEnabled(nextState);
+    if (!nextState) {
+      await notificationService.cancelAllScheduledNotifications();
+      await updateSettings({ notificationsEnabled: false });
+      Alert.alert('Notifications Disabled', 'Scheduled reminders and alerts have been cancelled.');
+    } else {
+      const perm = await notificationService.requestPermissions();
+      const granted = Boolean(perm?.granted);
+      setNotificationsEnabled(granted);
+      await updateSettings({ notificationsEnabled: granted });
+      if (granted) {
+        Alert.alert('Notifications Enabled', 'Maintenance and conservation reminders are active.');
+      }
+    }
+  };
 
   const handleSaveTariff = async () => {
     try {
@@ -140,6 +162,45 @@ export default function SettingsScreen({ navigation }) {
         />
       </View>
 
+      {/* Notification Preferences Card */}
+      <SectionHeader
+        title="Notification Preferences"
+        subtitle="Manage local appliance maintenance & conservation alerts"
+      />
+      <View style={[styles.card, SHADOWS.card]}>
+        <View style={styles.toggleRow}>
+          <View style={{ flex: 1, marginRight: SPACING.md }}>
+            <Text style={styles.toggleTitle}>Enable Local Reminders</Text>
+            <Text style={styles.toggleSubtitle}>
+              Receive scheduled alerts for AC filter cleaning, coil hygiene, and off-peak wash hours.
+            </Text>
+          </View>
+          <Pressable
+            onPress={handleToggleNotifications}
+            style={[
+              styles.switchTrack,
+              notificationsEnabled && styles.switchTrackActive,
+            ]}
+          >
+            <View
+              style={[
+                styles.switchThumb,
+                notificationsEnabled && styles.switchThumbActive,
+              ]}
+            />
+          </Pressable>
+        </View>
+
+        <AppButton
+          title="Manage Scheduled Reminders"
+          icon="alarm-outline"
+          variant="outline"
+          size="sm"
+          onPress={() => navigation.navigate('Notifications')}
+          style={{ marginTop: SPACING.sm }}
+        />
+      </View>
+
       {/* Navigation Shortcuts */}
       <SectionHeader
         title="System Diagnostics & Onboarding"
@@ -221,5 +282,42 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 280,
     lineHeight: 17,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: SPACING.xs,
+  },
+  toggleTitle: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.textPrimary,
+  },
+  toggleSubtitle: {
+    fontSize: TYPOGRAPHY.sizes.xs,
+    color: COLORS.textTertiary,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  switchTrack: {
+    width: 48,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.borderLight,
+    padding: 2,
+    justifyContent: 'center',
+  },
+  switchTrackActive: {
+    backgroundColor: COLORS.primaryGreen,
+  },
+  switchThumb: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.surfaceCard,
+  },
+  switchThumbActive: {
+    alignSelf: 'flex-end',
   },
 });

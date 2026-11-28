@@ -130,7 +130,7 @@ export default function DashboardScreen({ navigation }) {
   const displayTemp =
     rawTemp !== undefined && rawTemp !== null
       ? `${Math.round(rawTemp)}°C`
-      : '16°C';
+      : '28°C';
 
   const rawHumidity =
     cachedWeather?.humidity !== undefined
@@ -140,7 +140,7 @@ export default function DashboardScreen({ navigation }) {
   const displayHumidity =
     rawHumidity !== undefined && rawHumidity !== null
       ? `${Math.round(rawHumidity)}% RH`
-      : '79% RH';
+      : '54% RH';
 
   const displayCondition =
     cachedWeather?.condition ||
@@ -205,7 +205,7 @@ export default function DashboardScreen({ navigation }) {
             </View>
             <Text style={styles.weatherTemp}>{displayTemp}</Text>
             <Text style={styles.weatherCondition} numberOfLines={1}>
-              {displayCity} • {displayHumidity}
+              {displayCity} • {displayCondition}
             </Text>
           </Pressable>
         </View>
@@ -237,7 +237,7 @@ export default function DashboardScreen({ navigation }) {
       {/* Quick Resource Stat Cards (Daily & Monthly Live Totals) */}
       <SectionHeader
         title="Today's Resource Glance"
-        subtitle="Live electricity draw and water volume"
+        subtitle="Estimated consumption • Appliance specs & usage"
         actionLabel="Analytics"
         onActionPress={() => navigation.navigate('AnalyticsTab')}
       />
@@ -268,6 +268,14 @@ export default function DashboardScreen({ navigation }) {
             onPress={() => navigation.navigate('AnalyticsTab')}
           />
         </View>
+      </View>
+
+      {/* Estimate Transparency Disclaimer */}
+      <View style={styles.estimateDisclaimerRow}>
+        <Ionicons name="information-circle-outline" size={13} color={COLORS.textTertiary} />
+        <Text style={styles.estimateDisclaimerText}>
+          Estimated consumption • Calculated using appliance specifications and user-provided usage.
+        </Text>
       </View>
 
       {/* Fleet Overview Badge Bar */}
@@ -462,7 +470,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: COLORS.textInverseSubtle,
     marginTop: 2,
-    maxWidth: 100,
+    maxWidth: 130,
     textAlign: 'center',
   },
   heroDivider: {
@@ -618,5 +626,20 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.75,
+  },
+  estimateDisclaimerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.sm,
+    paddingHorizontal: SPACING.sm,
+  },
+  estimateDisclaimerText: {
+    fontSize: 11,
+    color: COLORS.textTertiary,
+    marginLeft: 4,
+    textAlign: 'center',
+    fontWeight: '500',
   },
 });

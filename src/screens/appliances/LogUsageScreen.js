@@ -372,7 +372,7 @@ export default function LogUsageScreen({ route, navigation }) {
           </View>
 
           <Text style={styles.disclaimerText}>
-            * Computed using certified BEE Star specifications and your local utility tariff (₹{tariff}/kWh, ₹{wTariff}/kL).
+            * Estimated consumption • Calculated using appliance specifications and user-provided usage.
           </Text>
         </View>
 

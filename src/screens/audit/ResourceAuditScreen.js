@@ -223,7 +223,7 @@ export default function ResourceAuditScreen({ navigation }) {
         <View style={styles.profileRow}>
           <Text style={styles.profileLabel}>BEE Energy Star Rating</Text>
           <Text style={[styles.profileVal, { color: COLORS.solarAmberVibrant }]}>
-            {currentAppliance.starRating || 5} Stars Certified
+            {currentAppliance.starRating || 5} Star Rating
           </Text>
         </View>
       </View>

@@ -1,6 +1,9 @@
 import * as Notifications from 'expo-notifications';
 import { Platform, Alert, Linking } from 'react-native';
 import auditStorage from '../storage/auditStorage';
+import storageService from '../storage/storageService';
+import settingsStorage from '../storage/settingsStorage';
+import { STORAGE_KEYS } from '../storage/storageKeys';
 import { NOTIFICATION_TYPES, NOTIFICATION_CHANNELS } from './notificationTypes';
 import { getCurrentRoute } from '../../navigation/navigationRef';
 
@@ -9,6 +12,7 @@ class NotificationService {
     this.isInitialized = false;
     this.activeNavigationRef = null;
     this.responseSubscription = null;
+    this.lastProcessedResponseId = null;
   }
 
   /**
@@ -111,6 +115,22 @@ class NotificationService {
   }
 
   /**
+   * Retrieves current notification permission status without prompting the user.
+   */
+  async getPermissionStatus() {
+    try {
+      const perms = await Notifications.getPermissionsAsync();
+      return {
+        granted: Boolean(perms.granted || perms.status === 'granted'),
+        status: perms.status,
+        canAskAgain: perms.canAskAgain,
+      };
+    } catch (e) {
+      return { granted: false, status: 'undetermined', canAskAgain: true };
+    }
+  }
+
+  /**
    * Requests notification permissions with JIT rationale and Settings fallback.
    */
   async requestPermissions() {
@@ -187,6 +207,15 @@ class NotificationService {
       return { success: false, error: 'Reminder title is required.' };
     }
 
+    // Respect user's notification preferences
+    const settings = await settingsStorage.getSettings();
+    if (settings && settings.notificationsEnabled === false) {
+      return {
+        success: false,
+        error: 'Notifications are disabled in your EcoWise settings.',
+      };
+    }
+
     // Check for duplicate reminders
     if (!allowDuplicate) {
       const duplicateExists = await this.hasDuplicateReminder(applianceId, type);
@@ -258,6 +287,26 @@ class NotificationService {
       success: true,
       reminder: reminderRecord,
     };
+  }
+
+  /**
+   * Cancels all scheduled OS notifications and marks active reminders as disabled in storage.
+   */
+  async cancelAllScheduledNotifications() {
+    try {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      const reminders = await auditStorage.getReminders();
+      const updated = reminders.map((r) => ({
+        ...r,
+        enabled: false,
+        cancelledAt: new Date().toISOString(),
+      }));
+      await storageService.setItem(STORAGE_KEYS.REMINDERS, updated);
+      return true;
+    } catch (e) {
+      console.warn('[NotificationService] cancelAllScheduledNotifications failed:', e);
+      return false;
+    }
   }
 
   /**
@@ -344,6 +393,16 @@ class NotificationService {
     if (!response?.notification?.request?.content?.data) return;
 
     const data = response.notification.request.content.data;
+    const responseId =
+      response?.notification?.request?.identifier ||
+      (data.reminderId ? `${data.reminderId}_${response.actionIdentifier || 'tap'}` : null);
+
+    // Prevent duplicate navigation from processing the same notification response more than once
+    if (responseId && this.lastProcessedResponseId === responseId) {
+      return;
+    }
+    this.lastProcessedResponseId = responseId;
+
     const navigator = navRef || this.activeNavigationRef;
 
     if (!navigator || !navigator.navigate) {

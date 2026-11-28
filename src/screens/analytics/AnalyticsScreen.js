@@ -91,13 +91,14 @@ export default function AnalyticsScreen({ navigation }) {
       tariff: settings.electricityTariff,
     });
     const share = Math.round((appEnergy.energyKwh / totalKwh) * 100);
+    const validCost = typeof appEnergy.cost === 'number' && !isNaN(appEnergy.cost) ? appEnergy.cost : 0;
     return {
       id: app.id,
       name: app.name,
       share: Math.min(100, Math.max(1, share)),
       icon: app.icon || 'cube-outline',
       kwh: appEnergy.energyKwh,
-      cost: appEnergy.cost,
+      cost: validCost,
     };
   });
 
@@ -109,13 +110,14 @@ export default function AnalyticsScreen({ navigation }) {
         tariff: settings.waterTariff,
       });
       const share = Math.round((appWater.waterLiters / totalWater) * 100);
+      const validCost = typeof appWater.cost === 'number' && !isNaN(appWater.cost) ? appWater.cost : 0;
       return {
         id: app.id,
         name: app.name,
         share: Math.min(100, Math.max(1, share)),
         icon: app.icon || 'water-outline',
         liters: appWater.waterLiters,
-        cost: appWater.cost,
+        cost: validCost,
       };
     });
 
@@ -379,7 +381,7 @@ export default function AnalyticsScreen({ navigation }) {
                   <Text style={styles.breakdownNameText}>{item.name}</Text>
                 </View>
                 <Text style={styles.breakdownPercentText}>
-                  {item.share}% ({item.kwh !== undefined ? `${item.kwh} kWh` : `${item.liters} L`})
+                  {item.share}% • {item.kwh !== undefined ? `${item.kwh} kWh` : `${item.liters} L`} (₹{Math.round(item.cost)})
                 </Text>
               </View>
               <ProgressIndicator

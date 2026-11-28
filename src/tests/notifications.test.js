@@ -8,6 +8,7 @@ import {
   NOTIFICATION_CHANNELS,
 } from '../services/notifications/notificationTypes';
 import auditStorage from '../services/storage/auditStorage';
+import settingsStorage from '../services/storage/settingsStorage';
 import * as Notifications from 'expo-notifications';
 import { Alert, Linking, Platform, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -20,6 +21,7 @@ jest.mock('expo-notifications', () => ({
   requestPermissionsAsync: jest.fn(),
   scheduleNotificationAsync: jest.fn(),
   cancelScheduledNotificationAsync: jest.fn(),
+  cancelAllScheduledNotificationsAsync: jest.fn(),
   getLastNotificationResponseAsync: jest.fn(),
   AndroidImportance: {
     DEFAULT: 3,
@@ -374,5 +376,75 @@ describe('Phase 9: Local Notifications & App-State Management', () => {
     }).not.toThrow();
 
     subscription.remove();
+  });
+
+  // 11. Respects Notifications Disabled in Settings
+  it('11. Prevents scheduling when user disables notifications in settings', async () => {
+    await settingsStorage.saveSettings({ notificationsEnabled: false });
+
+    const res = await notificationService.scheduleReminder({
+      title: 'Disabled Alert Test',
+      triggerSeconds: 30,
+    });
+
+    expect(res.success).toBe(false);
+    expect(res.error).toContain('disabled in your EcoWise settings');
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  // 12. Duplicate Response Prevention
+  it('12. Prevents duplicate navigation when the exact same notification response arrives repeatedly', () => {
+    notificationService.initialize(mockNavRef);
+
+    const mockResponse = {
+      actionIdentifier: 'tap',
+      notification: {
+        request: {
+          identifier: 'unique_notif_req_001',
+          content: {
+            data: {
+              reminderId: 'rem_repeat_test',
+            },
+          },
+        },
+      },
+    };
+
+    // First response tap
+    notificationService.handleNotificationResponse(mockResponse, mockNavRef);
+    expect(mockNavRef.navigate).toHaveBeenCalledTimes(1);
+
+    // Duplicate response tap with same identifier
+    notificationService.handleNotificationResponse(mockResponse, mockNavRef);
+    expect(mockNavRef.navigate).toHaveBeenCalledTimes(1); // Unchanged!
+  });
+
+  // 13. Cancel All Scheduled Notifications
+  it('13. Cancels all scheduled OS notifications and marks active reminders disabled', async () => {
+    await notificationService.scheduleReminder({
+      title: 'Active Reminder 1',
+      triggerSeconds: 60,
+    });
+
+    const success = await notificationService.cancelAllScheduledNotifications();
+    expect(success).toBe(true);
+    expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalledTimes(1);
+
+    const reminders = await auditStorage.getReminders();
+    expect(reminders.every((r) => !r.enabled)).toBe(true);
+  });
+
+  // 14. Non-intrusive Permission Status Query
+  it('14. Retrieves permission status without prompting user dialog', async () => {
+    Notifications.getPermissionsAsync.mockResolvedValueOnce({
+      status: 'granted',
+      granted: true,
+      canAskAgain: true,
+    });
+
+    const status = await notificationService.getPermissionStatus();
+    expect(status.granted).toBe(true);
+    expect(status.canAskAgain).toBe(true);
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
   });
 });

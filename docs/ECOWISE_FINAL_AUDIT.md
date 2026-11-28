@@ -204,7 +204,7 @@ $$\text{Final Weighted Score} = \frac{96.67\%}{20} = \mathbf{4.83} \;/ \; 5.00$$
 
 ### P1 — Important Enhancements (Prior to Teacher Demonstration)
 1. **Analytics Cost Property Alignment:** Update `appEnergy.costRupees` to `appEnergy.cost` in `AnalyticsScreen.js`.
-2. **Prominent Estimate Disclaimers:** Add a subtle pill badge in the Dashboard header noting *"Certified BEE Engineering Estimates"* to reinforce academic honesty regarding physical smart meters.
+2. **Prominent Estimate Disclaimers:** Display the subtle estimate disclaimer on the Dashboard and analytics screens: *"Estimated consumption • Calculated using appliance specifications and user-provided usage."* to reinforce academic honesty regarding physical smart meters.
 
 ### P2 — Optional Nice-to-Have Features
 1. **CSV / PDF Export:** Export monthly resource audit reports for external review.
