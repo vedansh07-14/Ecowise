@@ -1,7 +1,7 @@
 import React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import DesignSystemPreviewScreen from './src/screens/DesignSystemPreviewScreen';
+import AppNavigator from './src/navigation/AppNavigator';
 
 const defaultMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -12,7 +12,7 @@ export default function App() {
   return (
     <SafeAreaProvider initialMetrics={defaultMetrics}>
       <StatusBar style="dark" />
-      <DesignSystemPreviewScreen />
+      <AppNavigator />
     </SafeAreaProvider>
   );
 }

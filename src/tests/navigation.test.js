@@ -1,0 +1,158 @@
+import React from 'react';
+import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import AppNavigator from '../navigation/AppNavigator';
+
+describe('EcoWise Phase 3 Navigation Architecture Tests', () => {
+  // Test 1: Initial Render on MainTabs (Home)
+  it('renders MainTabs with Dashboard by default', async () => {
+    await render(<AppNavigator initialRouteName="MainTabs" />);
+
+    expect(screen.getByText('EcoWise Home')).toBeTruthy();
+    expect(screen.getByText('SUSTAINABILITY INDEX')).toBeTruthy();
+    expect(screen.getByText('88')).toBeTruthy();
+    expect(screen.getByText('Today\'s Resource Glance')).toBeTruthy();
+    expect(screen.getByText('Connected Appliances')).toBeTruthy();
+  });
+
+  // Test 2: Tab Navigation between Tabs
+  it('switches between Bottom Tabs successfully', async () => {
+    await render(<AppNavigator initialRouteName="MainTabs" />);
+
+    // Switch to Appliances Tab
+    const appliancesTab = screen.getByText('Appliances');
+    await act(async () => {
+      fireEvent.press(appliancesTab);
+    });
+    expect(screen.getByText('Appliance Inventory')).toBeTruthy();
+
+    // Switch to Analytics Tab
+    const analyticsTab = screen.getByText('Analytics');
+    await act(async () => {
+      fireEvent.press(analyticsTab);
+    });
+    expect(screen.getByText('Resource Analytics')).toBeTruthy();
+
+    // Switch to Insights Tab
+    const insightsTab = screen.getByText('Insights');
+    await act(async () => {
+      fireEvent.press(insightsTab);
+    });
+    expect(screen.getByText('Weather Insights')).toBeTruthy();
+
+    // Switch to Settings Tab
+    const settingsTab = screen.getByText('Settings');
+    await act(async () => {
+      fireEvent.press(settingsTab);
+    });
+    expect(screen.getByText('Utility Tariffs')).toBeTruthy();
+  });
+
+  // Test 3: Appliance Details Navigation with route.params
+  it('navigates to ApplianceDetails with correct route parameters when an appliance is pressed', async () => {
+    await render(<AppNavigator initialRouteName="MainTabs" />);
+
+    // Press on LG AC from Dashboard
+    const applianceItem = screen.getByText('Dual Inverter Split AC');
+    await act(async () => {
+      fireEvent.press(applianceItem);
+    });
+
+    // ApplianceDetails should be mounted with the correct appliance data
+    expect(screen.getByText('Hardware Specifications')).toBeTruthy();
+    expect(screen.getByText('Filter & Component Hygiene')).toBeTruthy();
+    expect(screen.getByText('Operating Mode')).toBeTruthy();
+  });
+
+  // Test 4: Add Appliance Navigation and Back Action
+  it('navigates to AddAppliance screen and back button returns', async () => {
+    await render(<AppNavigator initialRouteName="MainTabs" />);
+
+    const addBtn = screen.getByText('Add New Appliance');
+    await act(async () => {
+      fireEvent.press(addBtn);
+    });
+
+    expect(screen.getByText('Add Appliance')).toBeTruthy();
+    expect(screen.getByText('Manufacturer Brand')).toBeTruthy();
+    expect(screen.getByText('BEE Energy Star Rating')).toBeTruthy();
+
+    // Press Back
+    const backBtn = screen.getByLabelText('Back');
+    await act(async () => {
+      fireEvent.press(backBtn);
+    });
+
+    expect(screen.getByText('EcoWise Home')).toBeTruthy();
+  });
+
+  // Test 5: Onboarding Flow Wizard
+  it('walks through Onboarding multi-step wizard and transitions to MainTabs', async () => {
+    await render(<AppNavigator initialRouteName="Onboarding" />);
+
+    expect(screen.getByText('Welcome to EcoWise')).toBeTruthy();
+    expect(screen.getByText('Step 1 of 5')).toBeTruthy();
+
+    // Advance to Step 2
+    const nextBtn = screen.getByText('Continue');
+    await act(async () => {
+      fireEvent.press(nextBtn);
+    });
+    expect(screen.getByText('How It Works')).toBeTruthy();
+
+    // Advance to Step 3 (Household)
+    await act(async () => {
+      fireEvent.press(nextBtn);
+    });
+    expect(screen.getByText('Household Profile')).toBeTruthy();
+
+    // Advance to Step 4 (Tariff)
+    await act(async () => {
+      fireEvent.press(nextBtn);
+    });
+    expect(screen.getByText('Utility Tariffs')).toBeTruthy();
+
+    // Advance to Step 5 (City)
+    await act(async () => {
+      fireEvent.press(nextBtn);
+    });
+    expect(screen.getByText('Select Location')).toBeTruthy();
+
+    // Finish Onboarding
+    const finishBtn = screen.getByText('Go to Dashboard');
+    await act(async () => {
+      fireEvent.press(finishBtn);
+    });
+    expect(screen.getByText('EcoWise Home')).toBeTruthy();
+  });
+
+  // Test 6: Resource Audit to Audit Results Navigation
+  it('runs ResourceAudit and navigates to AuditResults with score parameters', async () => {
+    await render(<AppNavigator initialRouteName="ResourceAudit" />);
+
+    expect(screen.getByText('Smart Resource Audit')).toBeTruthy();
+    expect(screen.getByText('Question 1 of 5')).toBeTruthy();
+
+    const computeBtn = screen.getByText('Compute Efficiency Score');
+    await act(async () => {
+      fireEvent.press(computeBtn);
+    });
+
+    expect(screen.getByText('Audit Results')).toBeTruthy();
+    expect(screen.getByText('Prioritized Improvements')).toBeTruthy();
+  });
+
+  // Test 7: Notifications to Reminder Details Navigation
+  it('opens ReminderDetails when notification is clicked', async () => {
+    await render(<AppNavigator initialRouteName="Notifications" />);
+
+    expect(screen.getByText('System Alerts & Maintenance Reminders')).toBeTruthy();
+
+    const notifItem = screen.getByText('AC Filter Cleaning Due');
+    await act(async () => {
+      fireEvent.press(notifItem);
+    });
+
+    expect(screen.getByText('Reminder Details')).toBeTruthy();
+    expect(screen.getByText('Associated Appliance')).toBeTruthy();
+  });
+});

@@ -1,0 +1,430 @@
+import React, { useState } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Pressable,
+  Alert,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  COLORS,
+  TYPOGRAPHY,
+  SPACING,
+  BORDER_RADIUS,
+  SHADOWS,
+} from '../../constants/theme';
+import ScreenContainer from '../../components/common/ScreenContainer';
+import AppHeader from '../../components/common/AppHeader';
+import SectionHeader from '../../components/common/SectionHeader';
+import StatusBadge from '../../components/common/StatusBadge';
+import AppButton from '../../components/common/AppButton';
+import ProgressIndicator from '../../components/common/ProgressIndicator';
+import { MOCK_APPLIANCES } from '../../data/mockData';
+
+const MODES = ['Eco-Saver', 'Standard', 'Turbo', 'Sleep', 'Vacation'];
+
+export default function ApplianceDetailsScreen({ route, navigation }) {
+  const { applianceId } = route.params || {};
+
+  // Find the exact appliance from dataset
+  const targetAppliance =
+    MOCK_APPLIANCES.find((item) => item.id === applianceId) || MOCK_APPLIANCES[0];
+
+  const [activeMode, setActiveMode] = useState(
+    targetAppliance.mode.split(' ')[0] || 'Eco-Saver'
+  );
+  const [isActive, setIsActive] = useState(targetAppliance.isActive);
+
+  return (
+    <ScreenContainer>
+      {/* Header with Back button and Edit Action */}
+      <AppHeader
+        title={targetAppliance.name}
+        subtitle={`${targetAppliance.brand} • ${targetAppliance.room}`}
+        badgeText={`${targetAppliance.starRating} STAR BEE`}
+        onBack={() => navigation.goBack()}
+        rightIcon="create-outline"
+        onRightAction={() =>
+          navigation.navigate('EditAppliance', { applianceId: targetAppliance.id })
+        }
+      />
+
+      {/* Hero Telemetry Card */}
+      <View style={[styles.heroCard, SHADOWS.card]}>
+        <View style={styles.heroTopRow}>
+          <View style={styles.iconCircle}>
+            <Ionicons
+              name={targetAppliance.icon}
+              size={32}
+              color={COLORS.emeraldVibrant}
+            />
+          </View>
+          <View style={styles.heroMainCol}>
+            <View style={styles.statusPillRow}>
+              <StatusBadge
+                label={isActive ? 'Power Online' : 'Standby / Off'}
+                variant={isActive ? 'success' : 'neutral'}
+                showDot
+              />
+              <StatusBadge
+                label={`${targetAppliance.watts} W Draw`}
+                variant="energy"
+                icon="flash"
+              />
+            </View>
+            <Text style={styles.heroDailyKWh}>
+              {targetAppliance.dailyKWh} kWh / day
+            </Text>
+            <Text style={styles.heroDailyHours}>
+              Active approx. {targetAppliance.dailyUsageHours} hrs/day
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.powerSwitchRow}>
+          <Text style={styles.powerSwitchLabel}>Appliance Operational Power</Text>
+          <Pressable
+            onPress={() => setIsActive(!isActive)}
+            style={[
+              styles.powerToggleBtn,
+              isActive ? styles.powerToggleOn : styles.powerToggleOff,
+            ]}
+            accessibilityRole="button"
+          >
+            <Ionicons
+              name="power"
+              size={14}
+              color={isActive ? COLORS.textInverse : COLORS.textMuted}
+            />
+            <Text
+              style={[
+                styles.powerToggleText,
+                isActive ? styles.powerTextOn : styles.powerTextOff,
+              ]}
+            >
+              {isActive ? 'Active' : 'Off'}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Mode Selector Section */}
+      <SectionHeader
+        title="Operating Mode"
+        subtitle="Dynamic setpoints tune power and duty cycles"
+      />
+      <View style={styles.modesRow}>
+        {MODES.map((mode) => {
+          const isSelected = activeMode.toLowerCase().includes(mode.toLowerCase());
+          return (
+            <Pressable
+              key={mode}
+              onPress={() => {
+                setActiveMode(mode);
+                Alert.alert('Mode Updated', `${targetAppliance.name} switched to ${mode}.`);
+              }}
+              style={[
+                styles.modePill,
+                isSelected ? styles.modePillActive : styles.modePillInactive,
+              ]}
+              accessibilityRole="button"
+            >
+              <Text
+                style={[
+                  styles.modePillText,
+                  isSelected ? styles.modePillTextActive : styles.modePillTextInactive,
+                ]}
+              >
+                {mode}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Hardware Specifications */}
+      <SectionHeader
+        title="Hardware Specifications"
+        subtitle="Rated technical metrics from manufacturer"
+      />
+      <View style={[styles.specCard, SHADOWS.card]}>
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>Brand & Manufacturer</Text>
+          <Text style={styles.specValue}>{targetAppliance.brand}</Text>
+        </View>
+        <View style={styles.specDivider} />
+
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>Assigned Room</Text>
+          <Text style={styles.specValue}>{targetAppliance.room}</Text>
+        </View>
+        <View style={styles.specDivider} />
+
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>Operating Voltage</Text>
+          <Text style={styles.specValue}>{targetAppliance.voltage}</Text>
+        </View>
+        <View style={styles.specDivider} />
+
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>BEE Efficiency Rating</Text>
+          <Text style={styles.specValue}>{targetAppliance.starRating} Stars</Text>
+        </View>
+        <View style={styles.specDivider} />
+
+        <View style={styles.specRow}>
+          <Text style={styles.specLabel}>Target Eco Setpoint</Text>
+          <Text style={[styles.specValue, { color: COLORS.emerald }]}>
+            {targetAppliance.recommendedTemp}
+          </Text>
+        </View>
+
+        {targetAppliance.waterLiters !== undefined && (
+          <>
+            <View style={styles.specDivider} />
+            <View style={styles.specRow}>
+              <Text style={styles.specLabel}>Water Consumption</Text>
+              <Text style={[styles.specValue, { color: COLORS.waterBlue }]}>
+                {targetAppliance.waterLiters} Liters / cycle
+              </Text>
+            </View>
+          </>
+        )}
+      </View>
+
+      {/* Hygiene & Maintenance Life */}
+      <SectionHeader
+        title="Filter & Component Hygiene"
+        subtitle="Cleaning schedules restore thermal efficiency"
+      />
+      <View style={[styles.maintenanceCard, SHADOWS.card]}>
+        <View style={styles.maintenanceHeader}>
+          <Text style={styles.maintenanceTitle}>Filter Health Status</Text>
+          <Text style={styles.maintenanceValue}>{targetAppliance.filterLifePercentage}%</Text>
+        </View>
+        <ProgressIndicator
+          progress={targetAppliance.filterLifePercentage / 100}
+          color={COLORS.emeraldVibrant}
+          height={8}
+        />
+        <Text style={styles.maintenanceSubtext}>
+          Clean every 250 operating hours to maintain optimum cooling flow and avoid 12% energy loss.
+        </Text>
+      </View>
+
+      {/* Conservation Notes Box */}
+      <View style={styles.notesBox}>
+        <Ionicons name="bulb-outline" size={18} color={COLORS.forestDeep} />
+        <Text style={styles.notesText}>{targetAppliance.notes}</Text>
+      </View>
+
+      {/* Action Buttons */}
+      <View style={styles.actionsBlock}>
+        <AppButton
+          title="Edit Appliance Profile"
+          icon="create-outline"
+          variant="secondary"
+          size="md"
+          onPress={() =>
+            navigation.navigate('EditAppliance', { applianceId: targetAppliance.id })
+          }
+        />
+      </View>
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  heroCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    marginBottom: SPACING.md,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  iconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: COLORS.emeraldLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.25)',
+  },
+  heroMainCol: {
+    flex: 1,
+  },
+  statusPillRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 6,
+  },
+  heroDailyKWh: {
+    fontSize: 22,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.textPrimary,
+    letterSpacing: -0.5,
+  },
+  heroDailyHours: {
+    fontSize: TYPOGRAPHY.sizes.xs,
+    color: COLORS.textTertiary,
+    marginTop: 2,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: COLORS.canvas,
+    marginVertical: SPACING.md,
+  },
+  powerSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  powerSwitchLabel: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textSecondary,
+  },
+  powerToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: BORDER_RADIUS.full,
+    gap: 6,
+  },
+  powerToggleOn: {
+    backgroundColor: COLORS.emeraldVibrant,
+  },
+  powerToggleOff: {
+    backgroundColor: COLORS.canvas,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  powerToggleText: {
+    fontSize: 12,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+  },
+  powerTextOn: {
+    color: COLORS.textInverse,
+  },
+  powerTextOff: {
+    color: COLORS.textMuted,
+  },
+  modesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: SPACING.md,
+  },
+  modePill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: BORDER_RADIUS.full,
+  },
+  modePillActive: {
+    backgroundColor: COLORS.forestPrimary,
+  },
+  modePillInactive: {
+    backgroundColor: COLORS.cardBg,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  modePillText: {
+    fontSize: 12,
+    fontWeight: TYPOGRAPHY.weights.bold,
+  },
+  modePillTextActive: {
+    color: COLORS.textInverse,
+  },
+  modePillTextInactive: {
+    color: COLORS.textSecondary,
+  },
+  specCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    marginBottom: SPACING.md,
+  },
+  specRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 2,
+  },
+  specLabel: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    color: COLORS.textTertiary,
+  },
+  specValue: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.textPrimary,
+  },
+  specDivider: {
+    height: 1,
+    backgroundColor: COLORS.canvas,
+    marginVertical: 10,
+  },
+  maintenanceCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    marginBottom: SPACING.md,
+  },
+  maintenanceHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: SPACING.xs,
+  },
+  maintenanceTitle: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.bold,
+    color: COLORS.textPrimary,
+  },
+  maintenanceValue: {
+    fontSize: TYPOGRAPHY.sizes.sm,
+    fontWeight: TYPOGRAPHY.weights.heavy,
+    color: COLORS.emerald,
+  },
+  maintenanceSubtext: {
+    fontSize: TYPOGRAPHY.sizes.xs,
+    color: COLORS.textMuted,
+    lineHeight: 18,
+    marginTop: 8,
+  },
+  notesBox: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.emeraldLight,
+    padding: SPACING.md,
+    borderRadius: BORDER_RADIUS.lg,
+    gap: 10,
+    marginBottom: SPACING.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.25)',
+  },
+  notesText: {
+    fontSize: TYPOGRAPHY.sizes.xs + 1,
+    color: COLORS.forestDeep,
+    lineHeight: 19,
+    flex: 1,
+    fontWeight: TYPOGRAPHY.weights.medium,
+  },
+  actionsBlock: {
+    marginBottom: SPACING.xxl,
+  },
+});
